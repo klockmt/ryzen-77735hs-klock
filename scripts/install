@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Builds ryzen-klock and installs it with its units, udev rule and config.
 # Usage: scripts/install            (asks for sudo for the system files)
+#        sudo scripts/install       (one password; builds as the calling user)
 #        DRY_RUN=1 scripts/install  (prints what it would do; builds nothing, touches nothing)
 # An existing /etc/ryzen-klock.conf is kept; the shipped one goes next to it as .new when they differ.
 set -euo pipefail
@@ -27,9 +28,15 @@ install_config() {
     warn "kept your $dest; the shipped config is at $dest.new"
 }
 
+# Under `sudo scripts/install`, build as the calling user: root has no toolchain and would own target/.
+build() {
+    if [[ $EUID == 0 && -n ${SUDO_USER:-} ]]; then run sudo -u "$SUDO_USER" -H cargo build --release --locked; return; fi
+    run cargo build --release --locked
+}
+
 main() {
     command -v ryzenadj >/dev/null || warn "ryzenadj is not installed (AUR: ryzenadj-git); nothing will be applied"
-    run cargo build --release --locked
+    build
     run sudo install -Dm755 target/release/ryzen-klock /usr/local/bin/ryzen-klock
     run sudo install -Dm644 -t /etc/systemd/system systemd/ryzen-klock-apply.service systemd/ryzen-klock-igpu.service
     run sudo install -Dm644 udev/99-ryzen-klock.rules /etc/udev/rules.d/99-ryzen-klock.rules

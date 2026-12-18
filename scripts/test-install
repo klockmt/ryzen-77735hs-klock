@@ -19,4 +19,6 @@ check_grep "enables the apply service" 'systemctl enable --now ryzen-klock-apply
 check_grep "never enables the igpu service at boot" 'enable.*ryzen-klock-igpu' "$out" absent
 check_grep "every system change goes through the dry-run printer" '^[^+W].*(install|systemctl|udevadm)' "$out" absent
 
+check_grep "under sudo, builds as the calling user" 'sudo -u "\$SUDO_USER" -H cargo build' "$(cat scripts/install)"
+
 exit "$fail"

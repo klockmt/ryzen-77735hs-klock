@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Checks scripts/install under DRY_RUN=1: it must only print, and must install every piece.
+set -uo pipefail
+cd "$(dirname "$0")/.." || exit 1
+
+fail=0
+check_grep() {   # check_grep NAME PATTERN TEXT [absent]
+    if grep -qE -- "$2" <<<"$3"; then found=1; else found=0; fi
+    if [[ ${4:-} == absent ]]; then found=$((1 - found)); fi
+    if [[ $found == 1 ]]; then echo "ok    $1"; else echo "FAIL  $1"; fail=1; fi
+}
+
+out=$(DRY_RUN=1 bash scripts/install 2>&1)
+check_grep "builds the release binary" '^\+ cargo build --release --locked$' "$out"
+check_grep "installs the binary" 'install -Dm755 target/release/ryzen-klock /usr/local/bin/ryzen-klock' "$out"
+check_grep "installs both units" 'ryzen-klock-apply\.service systemd/ryzen-klock-igpu\.service' "$out"
+check_grep "installs the udev rule" '/etc/udev/rules\.d/99-ryzen-klock\.rules' "$out"
+check_grep "enables the apply service" 'systemctl enable --now ryzen-klock-apply\.service' "$out"
+check_grep "never enables the igpu service at boot" 'enable.*ryzen-klock-igpu' "$out" absent
+check_grep "every system change goes through the dry-run printer" '^[^+W].*(install|systemctl|udevadm)' "$out" absent
+
+exit "$fail"

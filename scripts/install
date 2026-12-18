@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Builds ryzen-klock and installs it with its units, udev rule and config.
+# Usage: scripts/install            (asks for sudo for the system files)
+#        DRY_RUN=1 scripts/install  (prints what it would do; builds nothing, touches nothing)
+# An existing /etc/ryzen-klock.conf is kept; the shipped one goes next to it as .new when they differ.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+DRY_RUN=${DRY_RUN:-0}
+run() { if [[ $DRY_RUN == 1 ]]; then printf '+ %s\n' "$*"; else "$@"; fi; }
+warn() { printf 'WARN: %s\n' "$*" >&2; }
+
+# Older setups (e.g. hand-made udev rules or a ryzen-apply.service) would apply limits twice.
+check_conflicts() {
+    local f
+    for f in /etc/udev/rules.d/99-ryzenadj.rules /etc/systemd/system/ryzen-apply.service; do
+        [[ -e $f ]] && warn "$f also applies ryzenadj limits; disable or remove it after checking ryzen-klock works"
+    done
+    return 0
+}
+
+install_config() {
+    local dest=/etc/ryzen-klock.conf
+    if [[ ! -e $dest ]]; then run sudo install -Dm644 ryzen-klock.conf "$dest"; return; fi
+    cmp -s ryzen-klock.conf "$dest" && return
+    run sudo install -Dm644 ryzen-klock.conf "$dest.new"
+    warn "kept your $dest; the shipped config is at $dest.new"
+}
+
+main() {
+    command -v ryzenadj >/dev/null || warn "ryzenadj is not installed (AUR: ryzenadj-git); nothing will be applied"
+    run cargo build --release --locked
+    run sudo install -Dm755 target/release/ryzen-klock /usr/local/bin/ryzen-klock
+    run sudo install -Dm644 -t /etc/systemd/system systemd/ryzen-klock-apply.service systemd/ryzen-klock-igpu.service
+    run sudo install -Dm644 udev/99-ryzen-klock.rules /etc/udev/rules.d/99-ryzen-klock.rules
+    install_config
+    run sudo systemctl daemon-reload
+    run sudo udevadm control --reload
+    run sudo systemctl enable --now ryzen-klock-apply.service
+    check_conflicts
+}
+
+main "$@"

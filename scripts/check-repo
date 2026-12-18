@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Every check in the repo. Run before each commit and push: scripts/check-repo
+# Needs no root, no network beyond what cargo already cached, and no AMD hardware.
+set -uo pipefail
+cd "$(dirname "$0")/.." || exit 1
+
+failed=()
+step() {   # step NAME COMMAND...
+    local name=$1; shift
+    printf '\n### %s\n' "$name"
+    "$@" || failed+=("$name")
+}
+
+step "rustfmt" cargo fmt --check
+step "clippy" cargo clippy --all-targets --locked -- -D warnings
+step "tests" cargo test --locked
+step "shell syntax" bash -n scripts/install scripts/check-repo scripts/test-install
+step "install dry run" bash scripts/test-install
+if command -v shellcheck >/dev/null; then step "shellcheck" shellcheck scripts/install scripts/check-repo scripts/test-install; fi
+if command -v systemd-analyze >/dev/null; then
+    step "units" bash -c 'out=$(systemd-analyze verify systemd/*.service 2>&1 | grep -v "is not executable\|No such file"); [[ -z $out ]] || { echo "$out"; false; }'
+fi
+
+echo
+if (( ${#failed[@]} == 0 )); then echo "check-repo: all passed"; exit 0; fi
+printf 'check-repo: FAILED: %s\n' "${failed[@]}"
+exit 1

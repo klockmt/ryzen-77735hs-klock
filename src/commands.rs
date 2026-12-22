@@ -67,17 +67,26 @@ pub fn charger_event(cfg: &Config, m: &mut Machine) -> Result<(), String> {
     Ok(())
 }
 
+/// systemd drops a start request while the service still runs, so a charger event that arrives
+/// during the apply is lost. Checking the charger again afterwards catches it.
 fn apply_mode(cfg: &Config, m: &mut Machine, mode: Mode) -> Result<(), String> {
-    let Some(on_ac) = m.charger.on_ac()? else {
-        log::event("apply_skipped", &[("reason", "no charger found".into())]);
-        return Ok(());
-    };
-    if on_ac {
-        enter(cfg, m, mode)?;
-    } else {
-        enter_battery(cfg, m, mode)?;
+    let mut state = m.charger.on_ac()?;
+    loop {
+        let Some(on_ac) = state else {
+            log::event("apply_skipped", &[("reason", "no charger found".into())]);
+            return Ok(());
+        };
+        if on_ac {
+            enter(cfg, m, mode)?;
+        } else {
+            enter_battery(cfg, m, mode)?;
+        }
+        m.store.set_applied_on_ac(on_ac)?;
+        state = m.charger.on_ac()?;
+        if state == Some(on_ac) {
+            return Ok(());
+        }
     }
-    m.store.set_applied_on_ac(on_ac)
 }
 
 fn enter(cfg: &Config, m: &mut Machine, mode: Mode) -> Result<(), String> {

@@ -1,4 +1,4 @@
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::rc::Rc;
 
@@ -113,11 +113,21 @@ impl Store for FakeStore {
     }
 }
 
-struct FakeCharger(Option<bool>);
+/// Answers `later` once `reads_left` runs out, like a charger moved while the command runs.
+struct FakeCharger {
+    now: Option<bool>,
+    later: Option<bool>,
+    reads_left: Cell<u32>,
+}
 
 impl PowerSource for FakeCharger {
     fn on_ac(&self) -> Result<Option<bool>, String> {
-        Ok(self.0)
+        let left = self.reads_left.get();
+        if left == 0 {
+            return Ok(self.later);
+        }
+        self.reads_left.set(left - 1);
+        Ok(self.now)
     }
 }
 
@@ -151,7 +161,11 @@ impl Rig {
     fn new(on_ac: Option<bool>, mode: Mode, forced: bool) -> Self {
         let calls = Calls::default();
         Self {
-            charger: FakeCharger(on_ac),
+            charger: FakeCharger {
+                now: on_ac,
+                later: on_ac,
+                reads_left: Cell::new(0),
+            },
             services: FakeServices(calls.clone()),
             platform: FakePlatform {
                 calls: calls.clone(),
@@ -310,6 +324,20 @@ fn plugging_back_in_restores_the_whole_mode() {
     rig.store.on_ac = Some(false);
     charger_event(&cfg(), &mut rig.machine()).unwrap();
     assert_eq!(rig.calls().last().unwrap(), "start watch");
+    assert_eq!(rig.store.on_ac, Some(true));
+}
+
+#[test]
+fn a_replug_while_the_battery_limits_are_applied_is_not_lost() {
+    let c = cfg();
+    let mut rig = Rig::new(Some(true), Mode::Balanced, false);
+    rig.store.on_ac = Some(true);
+    rig.charger.now = Some(false);
+    rig.charger.reads_left = Cell::new(2);
+    charger_event(&c, &mut rig.machine()).unwrap();
+    let calls = rig.calls();
+    assert!(calls.contains(&limits(&c.battery)), "{calls:?}");
+    assert_eq!(calls.last().unwrap(), &limits(&c.balanced));
     assert_eq!(rig.store.on_ac, Some(true));
 }
 

@@ -29,3 +29,4 @@ All notable changes to this project are listed here. The format follows
 ### Fixed
 
 - Charger events without a plug or unplug no longer reapply everything; they only rewrite the limits.
+- Unplugging and plugging back within a few seconds no longer leaves the battery limits on.

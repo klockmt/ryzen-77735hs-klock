@@ -23,9 +23,24 @@ check_conflicts() {
 install_config() {
     local dest=/etc/ryzen-klock.conf
     if [[ ! -e $dest ]]; then run sudo install -Dm644 ryzen-klock.conf "$dest"; return; fi
+    # Configs from the game mode version have no section for the new modes, so they cannot be kept.
+    if grep -q '^\[ac\]' "$dest"; then
+        run sudo mv "$dest" "$dest.old"
+        run sudo install -Dm644 ryzen-klock.conf "$dest"
+        warn "$dest is from an older version; saved as $dest.old and replaced"
+        return
+    fi
     cmp -s ryzen-klock.conf "$dest" && return
     run sudo install -Dm644 ryzen-klock.conf "$dest.new"
     warn "kept your $dest; the shipped config is at $dest.new"
+}
+
+# The iGPU service of the game mode version; the watch service replaces it.
+remove_old_service() {
+    local unit=ryzen-klock-igpu.service
+    [[ -e /etc/systemd/system/$unit ]] || return 0
+    run sudo systemctl stop "$unit"
+    run sudo rm "/etc/systemd/system/$unit"
 }
 
 # Under `sudo scripts/install`, build as the calling user: root has no toolchain and would own target/.
@@ -38,12 +53,15 @@ main() {
     command -v ryzenadj >/dev/null || warn "ryzenadj is not installed (AUR: ryzenadj-git); nothing will be applied"
     build
     run sudo install -Dm755 target/release/ryzen-klock /usr/local/bin/ryzen-klock
-    run sudo install -Dm644 -t /etc/systemd/system systemd/ryzen-klock-apply.service systemd/ryzen-klock-igpu.service
+    run sudo install -Dm644 -t /etc/systemd/system systemd/ryzen-klock-apply.service systemd/ryzen-klock-charger.service systemd/ryzen-klock-watch.service
     run sudo install -Dm644 udev/99-ryzen-klock.rules /etc/udev/rules.d/99-ryzen-klock.rules
     install_config
+    remove_old_service
+    run sudo install -Dm644 fish/ryzen-klock.fish /etc/fish/conf.d/ryzen-klock.fish
     run sudo systemctl daemon-reload
     run sudo udevadm control --reload
-    run sudo systemctl enable --now ryzen-klock-apply.service
+    run sudo systemctl enable ryzen-klock-apply.service
+    run sudo systemctl restart ryzen-klock-apply.service
     check_conflicts
 }
 

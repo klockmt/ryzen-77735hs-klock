@@ -17,11 +17,14 @@ The cooling holds about 33–37 W. Limits above that only buy a short burst.
 ## Curve Optimizer (undervolt)
 
 - `ryzenadj --set-coall` (MP1 message 0x4C): `set_coall is rejected by SMU`, even for 0.
-- RSMU message 0x5D (the path G-Helper/UXTU use on Rembrandt): accepted (status 1), but the core VID
-  read from MSR 0xC0010293 did not move between 0 and −30 at the same load (raw VID 150–151 both).
+- `--set-coper` (0x4B) and `--set-cogfx` (iGPU, PSMU 0xB7): also rejected (2026-12-22).
+- RSMU message 0x5D: accepted (status 1), but the core VID read from MSR 0xC0010293 did not move
+  between 0 and −30 at the same load (raw VID 150–151 both). G-Helper sends 0x4C on Rembrandt and uses
+  0x5D only for Strix Halo, so this may not be the Curve Optimizer message here at all.
 
-Runtime undervolt is locked by this firmware. The BIOS setup (e.g. through Smokeless UMAF) is the
-remaining route.
+Undervolt is locked. AMD lists the 7735HS as not unlocked for overclocking, and G-Helper users report
+the same rejection on the 6800H while the 6900HS/HX accept it. The Smokeless UMAF menus of this
+machine show no Curve Optimizer either.
 
 ## iGPU clock (680M)
 
@@ -40,6 +43,78 @@ vkmark, 1920×1080, phong + effect2d scenes, 15 s each:
 | forced 2400, 54 W | 4906, 4839 | +0.8 % over auto 54 W, iGPU 100 °C |
 
 A forced clock starves without power to spare: the chip keeps the reported clock and does less work.
+
+The vkmark scenes above also depend on the CPU. The tables below use `effect2d` at 3840×2160, which
+is GPU-bound, and were measured on 2026-12-22 with kernel 7.3.9 and 54 W set in the BIOS SMU menu
+(without that, ryzenadj cannot go past 33 W).
+
+### Short bursts (15 s, cool start)
+
+| Setup | iGPU alone | iGPU with 2 CPU processes | Peak iGPU temperature |
+|---|---|---|---|
+| auto, 33 W | 767 | 750 | 72 °C |
+| auto, 45 W | 817 | 818 | 87 °C |
+| auto, 54 W | 817 | 764 | 91 °C |
+| forced 2400, 45 W | 801 | 789 | 94 °C |
+| forced 2400, 54 W | 866 | 836 | 101 °C |
+| forced 2500, 54 W | 802 | 795 | 119 °C, 68 W drawn |
+| forced 2300, 45 W, memory pinned | 852 | – | 88 °C |
+| forced 2400, 45 or 54 W, memory pinned | stopped at the 95 °C cutoff | | |
+
+- **Why a forced clock loses:** short of power, the firmware keeps the iGPU clock and drops memory from
+  2400 to 1000 MHz (fabric 1800 to 500). Pinning the fabric clock in the driver prevents that
+  (`pp_dpm_fclk` index 0 is the maximum, although it is printed last).
+- A forced clock ignores the power limit and the tctl limit.
+- S3 suspend releases a forced clock (tested once: 800 MHz before, 400–2200 MHz after 15 s of suspend).
+
+### Heat-soaked (150 s of load, then 60 s scored; iGPU with 2 CPU processes)
+
+| Sustained limit | iGPU | CPU (MB/s) | Real power | iGPU temperature |
+|---|---|---|---|---|
+| 33 W | 704 | 1453 | 33 W | 83 °C |
+| 35 W, memory pinned | 736 | 1435 | 35 W | 85 °C |
+| 35 W, memory pinned, boost off | 740 | 1489 | 35 W | 83 °C |
+| 37 W, memory pinned | 753 | 1455 | 37 W | 88 °C |
+| 40 W, memory pinned | 640 | 3560 | 38 W | 90 °C |
+| 45 W | 611 | 3512 | 37 W | 90 °C |
+| 45 W, boost off | 698 | 3046 | 35 W | 90 °C |
+| 54 W | 607 | 3534 | 36 W | 90 °C |
+
+Once the chip reaches 90 °C the CPU takes the extra power and the iGPU loses 10–15 %. 35 W is the
+highest limit that kept a margin. The 33, 45 and 54 W rows ran without the memory pin.
+
+### CPU only
+
+| Threads | 33 W | 45 W | 54 W |
+|---|---|---|---|
+| 1 (MB/s, 10 s) | 2194 | 2203 | 2200 |
+| 2 | 4310 | 4307 | 4311 |
+| 4 | 8384 | 8392 | 8386 |
+| 8 | 15464 | 16202 | 16203 |
+| 16 (15 s) | 27291 | 28556 | 28409 |
+
+Heat-soaked with 16 threads, 40 W scored 0.5 % over 33 W: both sit at 89–90 °C.
+
+## Firmware limits per platform profile
+
+| Profile | Fast / slow | Skin limit | tctl |
+|---|---|---|---|
+| `low-power` | 19 / 17 W | 44 °C | 100 °C |
+| `balanced` | 33 / 27 W | 46 °C | 100 °C |
+| `performance` | 33 / 27 W | 46 °C | 100 °C |
+
+The skin sensor reads 0, so the skin limit should have no effect here. The slow limit is averaged over
+about 5 s by default: a 54 W burst lasts 4.6 s. `--slow-time=1` cuts that to 0.8 s.
+
+## Fan
+
+- The speed is readable: EC RAM byte 0x06 (`FANS` in the DSDT), in units of 100 rpm.
+- Automatic control reaches 4000 rpm under sustained load; the maximum is 4500 rpm.
+- `fan_mode` 0 is automatic (reads back 133). 1, 2 and 4 gave the same cooling, and 2 is dust cleaning:
+  about 8 s at 4500 rpm, then a dip to 800 rpm. Restarting it every 6 s still oscillated (3529 rpm on
+  average) and scored worse than automatic. The modes leave the fan automatic.
+- The PWM register documented for the IdeaPad 3 14ALC6 does not apply: that EC is an IT8227, this one
+  identifies as 0x5508.
 
 ## Other
 

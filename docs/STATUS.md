@@ -4,7 +4,12 @@ What works, since when, and the evidence. Update it in the same change that veri
 
 | Feature | Since | Evidence |
 |---------|-------|----------|
-| `scripts/check-repo` (rustfmt, clippy, 30 unit tests, installer dry run, unit verify) | 2026-12-17 | All pass on Arch Linux, Rust 1.100.1. |
-| `ryzen-klock igpu` adaptive clock on real hardware | 2026-12-17 | 7735HS, `[game]` limits 45 W, binary run by hand (not installed): idle 10 s took the clock from 1500 to 1050 MHz; under vkmark it climbed +25 MHz/s up to 2015 MHz, then dropped when the iGPU passed `max_temp` (92 °C); `park` set 400 MHz (`pp_dpm_sclk`); 76 clock changes, no amdgpu kernel errors. vkmark 4649 and 4705: no better than the driver's automatic clocking (33 W: 4612; 54 W: 4832). |
-| `apply`, `game on/off`, `park` through the installed units | 2026-12-17 | 7735HS: `ryzen-klock-apply.service` logged `limits_applied` ac 33000 and the pm_table read 33/33/33 W; `game on` gave 45/45/45 W and an active `ryzen-klock-igpu.service` stepping the clock down at idle; `game off` stopped it, `ExecStopPost` logged `igpu_parked` 400 (`pp_dpm_sclk` 400 MHz) and the limits went back to 33 W. Not checked yet: after a reboot, after resume, on plug/unplug. |
-| `scripts/install` | 2026-12-17 | `sudo scripts/install` on the 7735HS: built as the calling user (`target/` stays theirs), installed binary, units, udev rule and config, enabled and ran `ryzen-klock-apply.service`. |
+| `scripts/check-repo` (rustfmt, clippy, 43 unit tests, installer dry run, unit verify) | 2026-12-22 | All pass on Arch Linux. |
+| `scripts/install` over the game mode version | 2026-12-22 | On the 7735HS: old config saved as `.old`, old service removed, `balanced` applied by the service. |
+| `low` | 2026-12-22 | pm_table 19 / 17 W, skin 44 °C; tuned logged boost 0 for every CPU (the global `boost` file still reads 1). |
+| `balanced` | 2026-12-22 | pm_table 33 / 33 W, tctl 90 °C, skin 46 °C; never above 33.2 W under load. |
+| `performance` | 2026-12-22 | pm_table 54 / 35 W, tctl 90 °C, skin 48 °C. Under iGPU load: 0.8 s above 38 W, then 35.0 W; memory stayed at 2400 MHz. |
+| `bench` | 2026-12-22 | 15 s of iGPU load: 49.6 W on average, clock between 2000 and 2400 MHz, iGPU at most 96 °C, memory at 2400 MHz, no amdgpu errors. |
+| Leaving `bench` | 2026-12-22 | Suspended for about 10 s, then `balanced`; iGPU back to 400–2200 MHz on its own. The pm_table shows the old limits for some seconds after resume. |
+| `charger-event` without a plug change | 2026-12-22 | Run by hand in `performance`: limits rewritten, memory still pinned, nothing restarted. |
+| Real plug and unplug, resume from a normal suspend, reboot | not verified yet | Unit tests only. |

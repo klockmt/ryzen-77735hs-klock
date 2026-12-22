@@ -8,11 +8,24 @@ All notable changes to this project are listed here. The format follows
 
 ### Added
 
-- `ryzen-klock apply`: AC, battery or game power limits from the charger state, at boot, after
-  resume and on plug/unplug (`ryzen-klock-apply.service`, udev rule).
-- `ryzen-klock game on|off`: game limits plus the adaptive iGPU clock, and back.
-- `ryzen-klock igpu`: adaptive forced iGPU clock (up to 2400 MHz by default, hard cap 2600),
-  ported from Universal x86 Tuning Utility with three of its bugs fixed; parks the clock on stop.
+- Four power modes: `ryzen-klock low`, `balanced`, `performance` and `bench`, with matching fish
+  commands. Performance allows 54 W for about 1 s and then holds 35 W with the memory clock pinned.
+- Bench mode: 54 W without a time limit and a forced iGPU clock up to 2400 MHz that backs off from
+  95 °C. Leaving it suspends for about 10 s, which releases the forced clock without a reboot.
+- The mode is reapplied at boot, after resume and on plug/unplug; on battery the battery limits apply.
 - `/etc/ryzen-klock.conf` with strict validation, `scripts/install` with `DRY_RUN=1`,
   `scripts/check-repo`.
 - Measurements on the 7735HS in `docs/FINDINGS.md`.
+
+### Changed
+
+- The highest forced iGPU clock allowed is 2400 MHz (was 2600): 2500 MHz reached 119 °C.
+- The installer replaces a config from the game mode version and saves it as `.old`.
+
+### Removed
+
+- `ryzen-klock game on|off` and the adaptive iGPU clock, which scored below the driver's own clocking.
+
+### Fixed
+
+- Charger events without a plug or unplug no longer reapply everything; they only rewrite the limits.

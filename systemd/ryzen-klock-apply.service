@@ -1,12 +1,12 @@
 [Unit]
-Description=ryzen-klock: apply the power limits for the charger state
+Description=ryzen-klock: apply the current power mode for the charger state
 # After the sleep targets so the run that resume triggers happens once the system is awake.
 After=suspend.target hibernate.target hybrid-sleep.target suspend-then-hibernate.target
 ConditionPathExists=/usr/bin/ryzenadj
 
 [Service]
 Type=oneshot
-# The firmware rewrites the limits right after a plug/unplug or resume; wait for it first.
+# The firmware rewrites the limits right after a resume; wait for it first.
 ExecStartPre=/usr/bin/sleep 3
 ExecStart=/usr/local/bin/ryzen-klock apply
 

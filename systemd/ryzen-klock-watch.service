@@ -1,0 +1,12 @@
+[Unit]
+Description=ryzen-klock: iGPU clock and temperature watch for the bench mode
+ConditionPathExists=/usr/bin/ryzenadj
+
+[Service]
+ExecStart=/usr/local/bin/ryzen-klock watch
+# Bench forces the iGPU clock, which ignores the power and temperature limits; never leave it high.
+ExecStopPost=/usr/local/bin/ryzen-klock park
+Restart=on-failure
+RestartSec=5
+
+# Started by `ryzen-klock bench`, not at boot.

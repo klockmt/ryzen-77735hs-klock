@@ -5,10 +5,15 @@ use std::process::Command;
 
 use crate::config::PowerProfile;
 
+/// Seconds the firmware averages the slow limit over by default (measured: about 5).
+pub const DEFAULT_SLOW_TIME_S: u32 = 5;
+
 /// What the rest of the program needs from the SMU.
 pub trait Tuner {
     fn set_limits(&mut self, profile: &PowerProfile) -> Result<(), String>;
-    /// Forces the iGPU clock (`--gfx-clk`). Only a reboot hands the clock back to the driver.
+    /// Undoes a shorter `slow_time`, which a platform profile switch does not rewrite.
+    fn reset_slow_time(&mut self) -> Result<(), String>;
+    /// Forces the iGPU clock (`--gfx-clk`). Only S3 suspend or a reboot hands it back to the driver.
     fn set_gfx_clock(&mut self, mhz: u32) -> Result<(), String>;
 }
 
@@ -45,6 +50,10 @@ impl Tuner for Ryzenadj {
         self.run(&limit_args(profile))
     }
 
+    fn reset_slow_time(&mut self) -> Result<(), String> {
+        self.run(&[format!("--slow-time={DEFAULT_SLOW_TIME_S}")])
+    }
+
     fn set_gfx_clock(&mut self, mhz: u32) -> Result<(), String> {
         self.run(&[format!("--gfx-clk={mhz}")])
     }
@@ -57,6 +66,7 @@ pub fn limit_args(p: &PowerProfile) -> Vec<String> {
         format!("--fast-limit={}", p.fast_mw),
         format!("--slow-limit={}", p.slow_mw),
         format!("--apu-slow-limit={}", p.apu_slow_mw),
+        format!("--slow-time={}", p.slow_time_s),
         format!("--tctl-temp={}", p.tctl_c),
         format!("--apu-skin-temp={}", p.skin_c),
     ]
@@ -67,14 +77,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn limit_args_cover_power_and_temperature() {
+    fn limit_args_cover_power_time_and_temperature() {
         let p = PowerProfile {
             stapm_mw: 1,
             fast_mw: 2,
             slow_mw: 3,
             apu_slow_mw: 4,
-            tctl_c: 5,
-            skin_c: 6,
+            slow_time_s: 5,
+            tctl_c: 6,
+            skin_c: 7,
+            cpu_boost: true,
         };
         assert_eq!(
             limit_args(&p),
@@ -83,8 +95,9 @@ mod tests {
                 "--fast-limit=2",
                 "--slow-limit=3",
                 "--apu-slow-limit=4",
-                "--tctl-temp=5",
-                "--apu-skin-temp=6"
+                "--slow-time=5",
+                "--tctl-temp=6",
+                "--apu-skin-temp=7"
             ]
         );
     }

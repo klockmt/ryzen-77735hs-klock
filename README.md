@@ -1,52 +1,51 @@
 # ryzen-77735hs-klock
 
-Power limits, a game mode and an adaptive iGPU clock for the **AMD Ryzen 7 7735HS**
-(Rembrandt-R, Radeon 680M) on Linux, built on [ryzenadj](https://github.com/FlyGoat/RyzenAdj).
+Four power modes for the **AMD Ryzen 7 7735HS** (Rembrandt-R, Radeon 680M) on Linux, built on
+[ryzenadj](https://github.com/FlyGoat/RyzenAdj) and [tuned](https://tuned-project.org/).
 Tuned on a Lenovo IdeaPad Slim 3 15ARP10; other Rembrandt laptops may work but are untested.
 
 > **Warning.** This talks to the CPU's power management firmware (SMU). A bad value can
 > freeze the machine until a reboot (see [docs/PITFALLS.md](docs/PITFALLS.md)). Nothing here
 > survives a reboot, and the config refuses values past the limits measured as safe.
 
-## What it does
+## Modes
 
-| Command | What |
-|---|---|
-| `ryzen-klock apply` | Applies the `[ac]` or `[battery]` limits from the charger state (the `[game]` limits while game mode runs on AC). Runs at boot, after resume and on plug/unplug. |
-| `ryzen-klock game on` | `[game]` limits, then starts the adaptive iGPU clock. |
-| `ryzen-klock game off` | Stops the adaptive clock (parking it at `park_mhz`), then normal limits. |
-| `ryzen-klock igpu` | The adaptive iGPU clock loop (run by `ryzen-klock-igpu.service`). |
-| `ryzen-klock park` | Sets the iGPU clock to `park_mhz`. |
+| Command | Power | Also |
+|---|---|---|
+| `ryzen-klock low` | the firmware's low-power limits (19 W, 17 W sustained) | CPU boost off (tuned `powersave`) |
+| `ryzen-klock balanced` | 33 W | the mode after every boot |
+| `ryzen-klock performance` | 54 W for about 1 s, then 35 W | memory pinned at its maximum, 90 °C limit |
+| `ryzen-klock bench` | 54 W with no time limit | memory pinned, iGPU forced up to 2400 MHz, 100 °C CPU limit; for tests only |
 
-`DRY_RUN=1` prints the `ryzenadj` and `systemctl` calls instead of running them.
+With the bundled fish file the modes are plain commands: `low`, `balanced`, `performance`, `bench`.
 
-### Adaptive iGPU clock
+- On battery every mode uses the `[battery]` limits; the chosen mode comes back with the charger.
+- The mode survives suspend but not a reboot.
+- `DRY_RUN=1` prints what would change instead of changing it.
 
-The driver caps the 680M at 2200 MHz. The only way past it is forcing a fixed clock through the
-SMU (`ryzenadj --gfx-clk`), which is what Universal x86 Tuning Utility (UXTU) does on Windows. A
-forced clock is fixed, so a loop moves it with the load: once per `interval_ms` it reads
-`gpu_busy_percent` and the GPU temperature, climbs when the GPU is more than 92 % busy, holds at
-87–92 %, and drops when it is idle or above `max_temp`. The algorithm is UXTU's, with three of
-its bugs fixed (see `src/governor.rs`).
+### Bench and the forced iGPU clock
 
-Measured on the 7735HS (vkmark, details in [docs/FINDINGS.md](docs/FINDINGS.md)): a forced clock
-only pays off with power to spare. At 23–33 W a forced 2200 or 2400 MHz scored 25–35 % *below*
-the driver's own clocking; at 54 W a forced 2400 MHz matched it (+0.8 %, within noise) at 100 °C.
-That is why the adaptive clock only runs in game mode, with the `[game]` limits.
+The driver caps the 680M at 2200 MHz. The only way past it is forcing a clock through the SMU
+(`ryzenadj --gfx-clk`), and a forced clock **ignores the power and temperature limits**: 2500 MHz
+reached 119 °C. Bench therefore caps it at 2400 MHz and runs a watcher that reads the temperature
+4 times a second and drops the clock by 100 MHz per reading from 95 °C on.
 
-Once a clock is forced, the driver's automatic clocking only comes back after a reboot.
+The SMU has no known command to give the clock back, but S3 suspend clears it. Leaving bench
+**suspends the machine for about 10 seconds** and then applies the new mode.
+
+The numbers behind each value are in [docs/FINDINGS.md](docs/FINDINGS.md).
 
 ## Install
 
-Needs `ryzenadj` (AUR: `ryzenadj-git`), ideally the `ryzen_smu` module (AUR: `ryzen_smu-dkms-git`),
+Needs `ryzenadj` (AUR: `ryzenadj-git`), `tuned`, ideally the `ryzen_smu` module (AUR: `ryzen_smu-dkms-git`),
 and a Rust toolchain.
 
 ```sh
 DRY_RUN=1 scripts/install   # see what it would do
-scripts/install             # build, install the binary, units, udev rule and /etc/ryzen-klock.conf
+scripts/install             # build, install the binary, units, udev rule, fish commands and config
 ```
 
-Edit `/etc/ryzen-klock.conf` (every key is required; power in mW, temperatures in °C, clocks in MHz).
+Edit `/etc/ryzen-klock.conf` (every key is required; units are in the file).
 
 ## Develop
 
@@ -55,5 +54,4 @@ and no AMD hardware.
 
 ## License
 
-GPL-3.0-or-later. The adaptive clock algorithm is ported from
-[Universal x86 Tuning Utility](https://github.com/JamesCJ60/Universal-x86-Tuning-Utility) (GPL-3.0).
+GPL-3.0-or-later.

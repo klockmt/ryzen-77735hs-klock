@@ -1,12 +1,10 @@
-//! Reads GPU load/temperature and the charger state from sysfs.
+//! Reads the GPU temperature and the charger state from sysfs.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::governor::GpuSample;
-
 pub trait GpuSensors {
-    fn sample(&mut self) -> Result<GpuSample, String>;
+    fn temp_c(&mut self) -> Result<u32, String>;
 }
 
 /// Charger state: `Some(true)` plugged in, `Some(false)` on battery, `None` no charger (desktop).
@@ -14,9 +12,9 @@ pub trait PowerSource {
     fn on_ac(&self) -> Result<Option<bool>, String>;
 }
 
-/// amdgpu's `gpu_busy_percent` and the hwmon `temp1_input` (edge, millidegrees).
+/// amdgpu's hwmon `temp1_input` (edge, millidegrees).
 pub struct SysfsGpu {
-    busy: PathBuf,
+    device: PathBuf,
     temp: PathBuf,
 }
 
@@ -39,6 +37,11 @@ impl SysfsGpu {
             })
     }
 
+    /// The card's sysfs `device` directory, where the clock controls live.
+    pub fn device(&self) -> &Path {
+        &self.device
+    }
+
     fn from_card(card: &Path) -> Option<Self> {
         let device = card.join("device");
         let busy = device.join("gpu_busy_percent");
@@ -47,16 +50,13 @@ impl SysfsGpu {
             .into_iter()
             .map(|h| h.join("temp1_input"))
             .find(|t| t.exists())?;
-        busy.exists().then_some(Self { busy, temp })
+        busy.exists().then_some(Self { device, temp })
     }
 }
 
 impl GpuSensors for SysfsGpu {
-    fn sample(&mut self) -> Result<GpuSample, String> {
-        Ok(GpuSample {
-            busy_pct: read_u32(&self.busy)?,
-            temp_c: read_u32(&self.temp)? / 1000,
-        })
+    fn temp_c(&mut self) -> Result<u32, String> {
+        Ok(read_u32(&self.temp)? / 1000)
     }
 }
 
@@ -133,13 +133,8 @@ mod tests {
         fs.write("card1/device/gpu_busy_percent", "73\n");
         fs.write("card1/device/hwmon/hwmon4/temp1_input", "61000\n");
         let mut gpu = SysfsGpu::find(&fs.root).unwrap();
-        assert_eq!(
-            gpu.sample().unwrap(),
-            GpuSample {
-                busy_pct: 73,
-                temp_c: 61
-            }
-        );
+        assert_eq!(gpu.device(), fs.root.join("card1/device"));
+        assert_eq!(gpu.temp_c().unwrap(), 61);
     }
 
     #[test]

@@ -2,18 +2,21 @@
 //! `key = integer` lines. Every key is required and unknown keys are errors, so a typo
 //! never silently falls back to a default.
 
-/// Power limits for one profile, in the units ryzenadj takes (mW and °C).
+/// Limits for one situation, in the units ryzenadj takes (mW, seconds and °C).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PowerProfile {
     pub stapm_mw: u32,
     pub fast_mw: u32,
     pub slow_mw: u32,
     pub apu_slow_mw: u32,
+    /// How long the draw may stay at `fast` before it falls to `slow`.
+    pub slow_time_s: u32,
     pub tctl_c: u32,
     pub skin_c: u32,
+    pub cpu_boost: bool,
 }
 
-/// Bounds for the adaptive iGPU clock.
+/// Bounds for the forced iGPU clock of bench mode.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct IgpuLimits {
     pub min_mhz: u32,
@@ -25,21 +28,31 @@ pub struct IgpuLimits {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Config {
-    pub ac: PowerProfile,
+    pub balanced: PowerProfile,
     pub battery: PowerProfile,
-    pub game: PowerProfile,
+    pub performance: PowerProfile,
+    pub bench: PowerProfile,
     pub igpu: IgpuLimits,
 }
 
-/// 2800 MHz hung the GPU and its SMU on a 7735HS (PITFALLS.md); 2400 was the highest
-/// clock that passed. This cap leaves a little room above that and no more.
-pub const HARD_MAX_MHZ: u32 = 2600;
-/// Above this the 7735HS cooling cannot follow anyway (it throttled to ~37 W at 100 °C).
+/// 2500 MHz drew 68 W past a 54 W limit and took the iGPU to 119 °C; 2800 hung it (PITFALLS.md).
+pub const HARD_MAX_MHZ: u32 = 2400;
+/// Above this the 7735HS cooling cannot follow anyway (it settles near 37 W at 90 °C).
 pub const HARD_MAX_POWER_MW: u32 = 60_000;
-/// Tjmax of the 7735HS.
+/// The firmware's own tctl limit on the 7735HS.
 pub const HARD_MAX_TEMP_C: u32 = 100;
 
-const PROFILE_KEYS: [&str; 6] = ["stapm", "fast", "slow", "apu_slow", "tctl", "skin"];
+const PROFILE_SECTIONS: [&str; 4] = ["balanced", "battery", "performance", "bench"];
+const PROFILE_KEYS: [&str; 8] = [
+    "stapm",
+    "fast",
+    "slow",
+    "apu_slow",
+    "slow_time",
+    "tctl",
+    "skin",
+    "boost",
+];
 const IGPU_KEYS: [&str; 5] = ["min_mhz", "max_mhz", "park_mhz", "max_temp", "interval_ms"];
 
 struct Entry {
@@ -56,9 +69,10 @@ struct Entry {
 pub fn parse(text: &str) -> Result<Config, String> {
     let entries = parse_entries(text)?;
     let cfg = Config {
-        ac: profile(&entries, "ac")?,
+        balanced: profile(&entries, "balanced")?,
         battery: profile(&entries, "battery")?,
-        game: profile(&entries, "game")?,
+        performance: profile(&entries, "performance")?,
+        bench: profile(&entries, "bench")?,
         igpu: igpu(&entries)?,
     };
     validate(&cfg)?;
@@ -105,11 +119,11 @@ fn parse_line(line_no: usize, raw: &str, section: &mut String) -> Result<Option<
 
 fn check_known(line_no: usize, section: &str, key: &str) -> Result<(), String> {
     let known: &[&str] = match section {
-        "ac" | "battery" | "game" => &PROFILE_KEYS,
+        name if PROFILE_SECTIONS.contains(&name) => &PROFILE_KEYS,
         "igpu" => &IGPU_KEYS,
         other => {
             return Err(format!(
-                "line {line_no}: unknown section [{other}]; expected ac, battery, game or igpu"
+                "line {line_no}: unknown section [{other}]; expected igpu or one of {PROFILE_SECTIONS:?}"
             ));
         }
     };
@@ -136,9 +150,19 @@ fn profile(entries: &[Entry], section: &str) -> Result<PowerProfile, String> {
         fast_mw: get(entries, section, "fast")?,
         slow_mw: get(entries, section, "slow")?,
         apu_slow_mw: get(entries, section, "apu_slow")?,
+        slow_time_s: get(entries, section, "slow_time")?,
         tctl_c: get(entries, section, "tctl")?,
         skin_c: get(entries, section, "skin")?,
+        cpu_boost: flag(entries, section, "boost")?,
     })
+}
+
+fn flag(entries: &[Entry], section: &str, key: &str) -> Result<bool, String> {
+    match get(entries, section, key)? {
+        0 => Ok(false),
+        1 => Ok(true),
+        other => Err(format!("[{section}] {key} = {other}: expected 0 or 1")),
+    }
 }
 
 fn igpu(entries: &[Entry]) -> Result<IgpuLimits, String> {
@@ -153,9 +177,10 @@ fn igpu(entries: &[Entry]) -> Result<IgpuLimits, String> {
 
 fn validate(cfg: &Config) -> Result<(), String> {
     for (name, p) in [
-        ("ac", &cfg.ac),
+        ("balanced", &cfg.balanced),
         ("battery", &cfg.battery),
-        ("game", &cfg.game),
+        ("performance", &cfg.performance),
+        ("bench", &cfg.bench),
     ] {
         validate_profile(name, p)?;
     }
@@ -175,10 +200,17 @@ fn validate_profile(name: &str, p: &PowerProfile) -> Result<(), String> {
             ));
         }
     }
+    if !(1..=60).contains(&p.slow_time_s) {
+        return Err(format!(
+            "[{name}] slow_time = {}: expected 1..=60 seconds",
+            p.slow_time_s
+        ));
+    }
+    // The firmware's own skin limits are 44 and 46 °C.
     for (key, c) in [("tctl", p.tctl_c), ("skin", p.skin_c)] {
-        if !(50..=HARD_MAX_TEMP_C).contains(&c) {
+        if !(40..=HARD_MAX_TEMP_C).contains(&c) {
             return Err(format!(
-                "[{name}] {key} = {c}: expected 50..={HARD_MAX_TEMP_C} °C"
+                "[{name}] {key} = {c}: expected 40..={HARD_MAX_TEMP_C} °C"
             ));
         }
     }
@@ -198,9 +230,9 @@ fn validate_igpu(l: &IgpuLimits) -> Result<(), String> {
             l.min_mhz, l.max_mhz
         ));
     }
-    if !(l.min_mhz..=l.max_mhz).contains(&l.park_mhz) {
+    if !(200..=l.max_mhz).contains(&l.park_mhz) {
         return Err(format!(
-            "[igpu] park_mhz = {}: expected min_mhz..=max_mhz",
+            "[igpu] park_mhz = {}: expected 200..=max_mhz",
             l.park_mhz
         ));
     }
@@ -228,7 +260,8 @@ mod tests {
     #[test]
     fn shipped_config_parses() {
         let cfg = parse(SHIPPED).expect("shipped config is valid");
-        assert_eq!(cfg.ac.fast_mw, 33_000);
+        assert_eq!(cfg.balanced.fast_mw, 33_000);
+        assert_eq!(cfg.performance.slow_time_s, 1);
         assert_eq!(cfg.igpu.max_mhz, 2_400);
     }
 
@@ -250,20 +283,38 @@ mod tests {
 
     #[test]
     fn clock_above_hard_cap_is_rejected() {
-        let err = parse(&SHIPPED.replace("max_mhz = 2400", "max_mhz = 2800")).unwrap_err();
-        assert!(err.contains("max_mhz = 2800"), "{err}");
+        let err = parse(&SHIPPED.replace("max_mhz = 2400", "max_mhz = 2500")).unwrap_err();
+        assert!(err.contains("max_mhz = 2500"), "{err}");
     }
 
     #[test]
     fn power_above_hard_cap_is_rejected() {
         let err = parse(&SHIPPED.replacen("stapm = 33000", "stapm = 90000", 1)).unwrap_err();
-        assert!(err.contains("[ac] stapm = 90000"), "{err}");
+        assert!(err.contains("[balanced] stapm = 90000"), "{err}");
     }
 
     #[test]
     fn non_number_value_shows_the_value() {
-        let err = parse(&SHIPPED.replace("interval_ms = 1000", "interval_ms = 1s")).unwrap_err();
+        let err = parse(&SHIPPED.replace("interval_ms = 250", "interval_ms = 1s")).unwrap_err();
         assert!(err.contains("\"1s\" is not a whole number"), "{err}");
+    }
+
+    #[test]
+    fn boost_accepts_only_0_or_1() {
+        let err = parse(&SHIPPED.replacen("boost = 1", "boost = 2", 1)).unwrap_err();
+        assert_eq!(err, "[balanced] boost = 2: expected 0 or 1");
+    }
+
+    #[test]
+    fn zero_slow_time_is_rejected() {
+        let err = parse(&SHIPPED.replacen("slow_time = 1", "slow_time = 0", 1)).unwrap_err();
+        assert!(err.contains("slow_time = 0"), "{err}");
+    }
+
+    #[test]
+    fn a_config_from_the_game_mode_version_names_the_old_section() {
+        let err = parse("[ac]\nstapm = 33000\n").unwrap_err();
+        assert!(err.contains("unknown section [ac]"), "{err}");
     }
 
     #[test]

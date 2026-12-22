@@ -13,10 +13,11 @@ check_grep() {   # check_grep NAME PATTERN TEXT [absent]
 out=$(DRY_RUN=1 bash scripts/install 2>&1)
 check_grep "builds the release binary" '^\+ cargo build --release --locked$' "$out"
 check_grep "installs the binary" 'install -Dm755 target/release/ryzen-klock /usr/local/bin/ryzen-klock' "$out"
-check_grep "installs both units" 'ryzen-klock-apply\.service systemd/ryzen-klock-igpu\.service' "$out"
+check_grep "installs the three units" 'ryzen-klock-apply\.service systemd/ryzen-klock-charger\.service systemd/ryzen-klock-watch\.service' "$out"
 check_grep "installs the udev rule" '/etc/udev/rules\.d/99-ryzen-klock\.rules' "$out"
-check_grep "enables the apply service" 'systemctl enable --now ryzen-klock-apply\.service' "$out"
-check_grep "never enables the igpu service at boot" 'enable.*ryzen-klock-igpu' "$out" absent
+check_grep "installs the fish commands" '/etc/fish/conf\.d/ryzen-klock\.fish' "$out"
+check_grep "enables the apply service" 'systemctl enable ryzen-klock-apply\.service' "$out"
+check_grep "never enables the watch service at boot" 'enable.*ryzen-klock-watch' "$out" absent
 check_grep "every system change goes through the dry-run printer" '^[^+W].*(install|systemctl|udevadm)' "$out" absent
 
 check_grep "under sudo, builds as the calling user" 'sudo -u "\$SUDO_USER" -H cargo build' "$(cat scripts/install)"

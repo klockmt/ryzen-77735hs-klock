@@ -1,0 +1,11 @@
+[Unit]
+Description=ryzen-klock: react to a charger event
+ConditionPathExists=/usr/bin/ryzenadj
+
+[Service]
+Type=oneshot
+# The firmware rewrites the limits right after a plug/unplug; wait for it first.
+ExecStartPre=/usr/bin/sleep 3
+ExecStart=/usr/local/bin/ryzen-klock charger-event
+
+# Started by the udev rule.

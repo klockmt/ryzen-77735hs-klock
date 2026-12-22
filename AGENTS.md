@@ -1,7 +1,7 @@
 # ryzen-77735hs-klock
 
-Rust CLI and systemd units that tune a Ryzen 7 7735HS on Linux through ryzenadj: power limits per
-charger state, a game mode and an adaptive iGPU clock. Reply to the user in Portuguese; commits,
+Rust CLI and systemd units that tune a Ryzen 7 7735HS on Linux through ryzenadj: four power modes
+(low, balanced, performance, bench). Reply to the user in Portuguese; commits,
 code and docs are in English.
 
 Read `docs/STATUS.md` (what works), `docs/PITFALLS.md` (what broke) and `docs/FINDINGS.md`

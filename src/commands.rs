@@ -2,7 +2,7 @@
 
 use std::process::Command;
 
-use crate::config::{Config, IgpuLimits, PowerProfile};
+use crate::config::{Config, IgpuLimits};
 use crate::governor::ThermalClock;
 use crate::log;
 use crate::mode::{Mode, Store};
@@ -105,9 +105,9 @@ fn enter(cfg: &Config, m: &mut Machine, mode: Mode) -> Result<(), String> {
 fn set_mode_limits(cfg: &Config, m: &mut Machine, mode: Mode) -> Result<(), String> {
     match mode {
         Mode::Low => m.tuner.reset_slow_time(), // the firmware's own low-power limits
-        Mode::Balanced => set_profile(m, &cfg.balanced),
-        Mode::Performance => set_profile(m, &cfg.performance),
-        Mode::Bench => set_profile(m, &cfg.bench),
+        Mode::Balanced => m.tuner.set_limits(&cfg.balanced),
+        Mode::Performance => m.tuner.set_limits(&cfg.performance),
+        Mode::Bench => m.tuner.set_limits(&cfg.bench),
     }
 }
 
@@ -124,11 +124,6 @@ fn enter_battery(cfg: &Config, m: &mut Machine, mode: Mode) -> Result<(), String
     m.tuner.set_limits(&cfg.battery)?;
     log::event("battery_limits_applied", &[("mode", mode.name().into())]);
     Ok(())
-}
-
-fn set_profile(m: &mut Machine, profile: &PowerProfile) -> Result<(), String> {
-    m.platform.set_boost(profile.cpu_boost)?;
-    m.tuner.set_limits(profile)
 }
 
 /// A forced clock has no release command; a few seconds of S3 clear it from the SMU.

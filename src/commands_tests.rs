@@ -3,7 +3,7 @@ use std::collections::VecDeque;
 use std::rc::Rc;
 
 use super::*;
-use crate::config;
+use crate::config::{self, PowerProfile};
 
 const SHIPPED: &str = include_str!("../ryzen-klock.conf");
 
@@ -42,11 +42,6 @@ struct FakePlatform {
 impl Platform for FakePlatform {
     fn set_tuned(&mut self, profile: &str) -> Result<(), String> {
         self.calls.borrow_mut().push(format!("tuned {profile}"));
-        Ok(())
-    }
-
-    fn set_boost(&mut self, on: bool) -> Result<(), String> {
-        self.calls.borrow_mut().push(format!("boost {on}"));
         Ok(())
     }
 
@@ -231,7 +226,6 @@ fn balanced_sets_limits_after_the_platform_profile() {
         "stop watch".to_string(),
         "tuned balanced".into(),
         "pin false".into(),
-        "boost true".into(),
         limits(&c.balanced),
     ];
     assert_eq!(rig.calls()[1..], expected);
@@ -246,7 +240,6 @@ fn performance_pins_the_memory_and_needs_no_watcher() {
         "stop watch".to_string(),
         "tuned throughput-performance".into(),
         "pin true".into(),
-        "boost true".into(),
         limits(&c.performance),
     ];
     assert_eq!(rig.calls()[1..], expected);
@@ -312,10 +305,7 @@ fn a_charger_event_without_a_plug_change_only_rewrites_the_limits() {
     let mut rig = Rig::new(Some(true), Mode::Performance, false);
     rig.store.on_ac = Some(true);
     charger_event(&c, &mut rig.machine()).unwrap();
-    assert_eq!(
-        rig.calls(),
-        ["boost true".to_string(), limits(&c.performance)]
-    );
+    assert_eq!(rig.calls(), [limits(&c.performance)]);
 }
 
 #[test]

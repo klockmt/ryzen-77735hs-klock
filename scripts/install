@@ -39,8 +39,8 @@ free_backup_name() {   # free_backup_name FILE: the first of FILE.old, FILE.old.
 install_config() {   # install_config DEST
     local dest=$1 backup
     if [[ ! -e $dest ]]; then run sudo install -Dm644 ryzen-klock.conf "$dest"; return; fi
-    # Configs from the game mode version have no section for the new modes, so they cannot be kept.
-    if grep -q '^\[ac\]' "$dest"; then
+    # The binary refuses the sections and the boost key of older versions, so those configs cannot be kept.
+    if grep -qE '^[[:space:]]*(\[ac\]|boost[[:space:]]*=)' "$dest"; then
         backup=$(free_backup_name "$dest")
         run sudo mv "$dest" "$backup"
         run sudo install -Dm644 ryzen-klock.conf "$dest"

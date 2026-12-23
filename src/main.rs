@@ -24,7 +24,6 @@ const RYZENADJ: &str = "/usr/bin/ryzenadj";
 const CHARGER_ONLINE: &str = "/sys/class/power_supply/ADP0/online";
 const DRM_ROOT: &str = "/sys/class/drm";
 
-const BOOST: &str = "/sys/devices/system/cpu/cpufreq/boost";
 const MEM_SLEEP: &str = "/sys/power/mem_sleep";
 const RUN_DIR: &str = "/run/ryzen-klock";
 
@@ -72,7 +71,6 @@ fn dispatch(cfg: &Config, words: &[&str]) -> Result<(), String> {
         },
         services: &mut Systemctl { dry_run },
         platform: &mut Linux {
-            boost: PathBuf::from(BOOST),
             gpu_device: gpu.device().to_path_buf(),
             mem_sleep: PathBuf::from(MEM_SLEEP),
             dry_run,

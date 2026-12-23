@@ -86,7 +86,6 @@ mod tests {
             slow_time_s: 5,
             tctl_c: 6,
             skin_c: 7,
-            cpu_boost: true,
         };
         assert_eq!(
             limit_args(&p),

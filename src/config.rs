@@ -13,7 +13,6 @@ pub struct PowerProfile {
     pub slow_time_s: u32,
     pub tctl_c: u32,
     pub skin_c: u32,
-    pub cpu_boost: bool,
 }
 
 /// Bounds for the forced iGPU clock of bench mode.
@@ -43,7 +42,7 @@ pub const HARD_MAX_POWER_MW: u32 = 60_000;
 pub const HARD_MAX_TEMP_C: u32 = 100;
 
 const PROFILE_SECTIONS: [&str; 4] = ["balanced", "battery", "performance", "bench"];
-const PROFILE_KEYS: [&str; 8] = [
+const PROFILE_KEYS: [&str; 7] = [
     "stapm",
     "fast",
     "slow",
@@ -51,7 +50,6 @@ const PROFILE_KEYS: [&str; 8] = [
     "slow_time",
     "tctl",
     "skin",
-    "boost",
 ];
 const IGPU_KEYS: [&str; 5] = ["min_mhz", "max_mhz", "park_mhz", "max_temp", "interval_ms"];
 
@@ -153,16 +151,7 @@ fn profile(entries: &[Entry], section: &str) -> Result<PowerProfile, String> {
         slow_time_s: get(entries, section, "slow_time")?,
         tctl_c: get(entries, section, "tctl")?,
         skin_c: get(entries, section, "skin")?,
-        cpu_boost: flag(entries, section, "boost")?,
     })
-}
-
-fn flag(entries: &[Entry], section: &str, key: &str) -> Result<bool, String> {
-    match get(entries, section, key)? {
-        0 => Ok(false),
-        1 => Ok(true),
-        other => Err(format!("[{section}] {key} = {other}: expected 0 or 1")),
-    }
 }
 
 fn igpu(entries: &[Entry]) -> Result<IgpuLimits, String> {
@@ -300,9 +289,9 @@ mod tests {
     }
 
     #[test]
-    fn boost_accepts_only_0_or_1() {
-        let err = parse(&SHIPPED.replacen("boost = 1", "boost = 2", 1)).unwrap_err();
-        assert_eq!(err, "[balanced] boost = 2: expected 0 or 1");
+    fn the_boost_key_of_older_configs_is_rejected() {
+        let err = parse("[balanced]\nboost = 1\n").unwrap_err();
+        assert!(err.contains("unknown key \"boost\""), "{err}");
     }
 
     #[test]

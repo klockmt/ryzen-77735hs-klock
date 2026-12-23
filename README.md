@@ -23,7 +23,7 @@ profiles come from the optional tuned-next.
 | `Kernel-comp` | compile | 54 W until the 90 °C limit lowers it (not measured yet) | memory pinned |
 | any other | balanced | 33 W | logged |
 
-- On battery every mode uses the `[battery]` limits (15 W, 7 W sustained) and leaves the memory alone.
+- On battery every mode uses the `[battery]` limits (15 W, 12 W sustained) and leaves the memory alone.
 - tuned owns the CPU governor, energy preference, boost and the platform profile. ryzen-klock owns only
   the watts, the temperature limits, `slow_time` and the memory pin.
 - `ryzen-klock status` shows the tuned profile, the mode, the charger state and whether bench is on.

@@ -1,4 +1,4 @@
-//! Everything outside the SMU that a mode changes: tuned, memory clock and suspend.
+//! Everything outside the SMU that a mode changes: memory clock and suspend.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -8,7 +8,6 @@ use std::process::Command;
 const SUSPEND_SECONDS: u32 = 10;
 
 pub trait Platform {
-    fn set_tuned(&mut self, profile: &str) -> Result<(), String>;
     /// Holds memory and fabric at their maximum, or hands them back to the driver.
     fn pin_memory(&mut self, pinned: bool) -> Result<(), String>;
     /// S3 for a few seconds: it powers the SMU down, which releases a forced iGPU clock.
@@ -53,10 +52,6 @@ impl Linux {
 }
 
 impl Platform for Linux {
-    fn set_tuned(&mut self, profile: &str) -> Result<(), String> {
-        self.run("tuned-adm", &["profile", profile])
-    }
-
     fn pin_memory(&mut self, pinned: bool) -> Result<(), String> {
         let level = self.gpu_device.join("power_dpm_force_performance_level");
         if !pinned {
@@ -145,7 +140,6 @@ mod tests {
         let fs = TempSysfs::new("dry");
         let mut linux = fs.linux(true);
         linux.pin_memory(true).unwrap();
-        linux.set_tuned("no-such-profile").unwrap();
         assert!(!fs.root.join("pp_dpm_fclk").exists());
     }
 }

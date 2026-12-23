@@ -106,6 +106,21 @@ Heat-soaked with 16 threads, 40 W scored 0.5 % over 33 W: both sit at 89–90 °
 The skin sensor reads 0, so the skin limit should have no effect here. The slow limit is averaged over
 about 5 s by default: a 54 W burst lasts 4.6 s. `--slow-time=1` cuts that to 0.8 s.
 
+## How tuned reports a switch
+
+Read in the source of tuned 2.29.0 and systemd (`src/core/path.c`), not measured:
+
+- tuned truncates and rewrites `/etc/tuned/active_profile` in place, on every switch and on every start,
+  and closes it. `PathChanged` fires on that close.
+- It writes the file **before** it applies the profile, so the platform profile changes a moment later.
+- systemd drops the watch of a path unit while its service runs; a write during that time starts nothing.
+
+## Not measured yet
+
+- `[compile]`: 54 W with 90 °C. The all-core runs above suggest only a short gain over 33 W: 54 W lasted
+  about 6 s and fell to ~34 W within 45 s, and 40 W scored 0.5 % over 33 W once hot.
+- The memory pin during a CPU-only compile. Without iGPU load the driver may leave memory at 1000 MHz.
+
 ## Fan
 
 - The speed is readable: EC RAM byte 0x06 (`FANS` in the DSDT), in units of 100 rpm.

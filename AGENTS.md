@@ -1,7 +1,8 @@
 # ryzen-77735hs-klock
 
-Rust CLI and systemd units that tune a Ryzen 7 7735HS on Linux through ryzenadj: four power modes
-(low, balanced, performance, bench). Reply to the user in Portuguese; commits,
+Rust CLI and systemd units that set the power limits of a Ryzen 7 7735HS on Linux through ryzenadj.
+The active tuned profile decides the mode (saver, balanced, gaming, compile); bench is the only manual
+one. Never call `tuned-adm` or write what tuned owns (governor, boost, platform profile). Reply to the user in Portuguese; commits,
 code and docs are in English.
 
 Read `docs/STATUS.md` (what works), `docs/PITFALLS.md` (what broke) and `docs/FINDINGS.md`

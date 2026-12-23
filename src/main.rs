@@ -1,4 +1,4 @@
-//! ryzen-klock: four power modes for the Ryzen 7 7735HS on top of ryzenadj.
+//! ryzen-klock: power limits for the Ryzen 7 7735HS that follow the active tuned profile.
 
 mod commands;
 mod config;
@@ -14,27 +14,25 @@ use std::process::ExitCode;
 
 use commands::{Machine, RealSleeper, Systemctl};
 use config::Config;
-use mode::{Mode, RunDir};
+use mode::RunDir;
 use platform::Linux;
-use sensors::{SysfsCharger, SysfsGpu};
+use sensors::{SysfsCharger, SysfsGpu, TunedFile};
 use tuner::Ryzenadj;
 
 const DEFAULT_CONFIG: &str = "/etc/ryzen-klock.conf";
 const RYZENADJ: &str = "/usr/bin/ryzenadj";
 const CHARGER_ONLINE: &str = "/sys/class/power_supply/ADP0/online";
 const DRM_ROOT: &str = "/sys/class/drm";
-
+const TUNED_PROFILE: &str = "/etc/tuned/active_profile";
 const MEM_SLEEP: &str = "/sys/power/mem_sleep";
 const RUN_DIR: &str = "/run/ryzen-klock";
 
 const USAGE: &str = "usage: ryzen-klock [--config PATH] <command>
-  low          firmware low-power profile
-  balanced     everyday limits
-  performance  54 W bursts of about a second, then the best sustained limit
-  bench        everything at maximum, for tests only; leaving it suspends for a few seconds
+  bench          everything at maximum, for tests only; needs the charger
+  bench off      suspend for a few seconds to release the iGPU clock, then follow tuned again
 Run by the system:
-  apply          reapply the current mode (boot, resume)
-  charger-event  apply the mode on plug/unplug, or just rewrite its limits
+  apply          apply the limits for the active tuned profile (profile switch, boot, resume)
+  charger-event  apply the limits on plug/unplug, or just rewrite them
   watch          loop of the bench mode (run by ryzen-klock-watch.service)
   park           lower a forced iGPU clock (the service runs it on stop)
 DRY_RUN=1 prints what would change instead of changing it.";
@@ -69,16 +67,16 @@ fn dispatch(cfg: &Config, words: &[&str]) -> Result<(), String> {
         charger: &SysfsCharger {
             online: PathBuf::from(CHARGER_ONLINE),
         },
+        tuned: &TunedFile {
+            path: PathBuf::from(TUNED_PROFILE),
+        },
         services: &mut Systemctl { dry_run },
         platform: &mut Linux {
             gpu_device: gpu.device().to_path_buf(),
             mem_sleep: PathBuf::from(MEM_SLEEP),
             dry_run,
         },
-        store: &mut RunDir {
-            dir: PathBuf::from(RUN_DIR),
-            dry_run,
-        },
+        store: &mut RunDir::new(PathBuf::from(RUN_DIR), dry_run),
         tuner: &mut Ryzenadj {
             binary: PathBuf::from(RYZENADJ),
             dry_run,
@@ -90,10 +88,9 @@ fn dispatch(cfg: &Config, words: &[&str]) -> Result<(), String> {
         ["charger-event"] => commands::charger_event(cfg, &mut machine),
         ["watch"] => commands::watch(&cfg.igpu, &mut machine, &mut gpu, None),
         ["park"] => commands::park(&cfg.igpu, &*machine.store, machine.tuner),
-        other => match other.first().and_then(|name| Mode::from_name(name)) {
-            Some(mode) if other.len() == 1 => commands::switch(cfg, &mut machine, mode),
-            _ => Err(format!("unknown command {other:?}\n{USAGE}")),
-        },
+        ["bench"] => commands::bench_on(cfg, &mut machine),
+        ["bench", "off"] => commands::bench_off(cfg, &mut machine),
+        other => Err(format!("unknown command {other:?}\n{USAGE}")),
     }
 }
 

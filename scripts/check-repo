@@ -18,7 +18,7 @@ step "shell syntax" bash -n scripts/install scripts/check-repo scripts/test-inst
 step "install dry run" bash scripts/test-install
 if command -v shellcheck >/dev/null; then step "shellcheck" shellcheck scripts/install scripts/check-repo scripts/test-install; fi
 if command -v systemd-analyze >/dev/null; then
-    step "units" bash -c 'out=$(systemd-analyze verify systemd/*.service 2>&1 | grep -v "is not executable\|No such file"); [[ -z $out ]] || { echo "$out"; false; }'
+    step "units" bash -c 'out=$(systemd-analyze verify systemd/*.service systemd/*.path 2>&1 | grep -v "is not executable\|No such file"); [[ -z $out ]] || { echo "$out"; false; }'
 fi
 
 echo

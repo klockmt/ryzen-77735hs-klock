@@ -1,2 +1,2 @@
-# Charger plugged or unplugged -> apply the mode for the new state. --no-block: udev must not wait on the 3 s delay.
+# Charger plugged or unplugged -> apply the limits for the new state. --no-block: udev must not wait on the 3 s delay.
 ACTION=="change", SUBSYSTEM=="power_supply", ENV{POWER_SUPPLY_NAME}=="ADP0", RUN+="/usr/bin/systemctl start --no-block ryzen-klock-charger.service"

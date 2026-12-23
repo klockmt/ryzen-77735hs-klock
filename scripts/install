@@ -21,6 +21,14 @@ check_cpu() {   # check_cpu CPUINFO
     return 1
 }
 
+# The version with a command per mode saved its mode here. Upgrading while it runs bench would leave
+# the iGPU clock forced, and only its own commands know how to release it.
+check_old_bench() {   # check_old_bench MODE_FILE
+    [[ -e $1 && $(<"$1") == bench ]] || return 0
+    printf "ERROR: bench mode is on; run 'sudo ryzen-klock balanced' first (it suspends for about 10 s)\n" >&2
+    return 1
+}
+
 # Older setups (e.g. hand-made udev rules or a ryzen-apply.service) would apply limits twice.
 check_conflicts() {
     local f
@@ -68,17 +76,19 @@ build() {
 
 main() {
     check_cpu /proc/cpuinfo
+    check_old_bench /run/ryzen-klock/mode
     command -v ryzenadj >/dev/null || warn "ryzenadj is not installed (AUR: ryzenadj-git); nothing will be applied"
     build
     run sudo install -Dm755 target/release/ryzen-klock /usr/local/bin/ryzen-klock
-    run sudo install -Dm644 -t /etc/systemd/system systemd/ryzen-klock-apply.service systemd/ryzen-klock-charger.service systemd/ryzen-klock-watch.service
+    run sudo install -Dm644 -t /etc/systemd/system systemd/ryzen-klock-apply.path systemd/ryzen-klock-apply.service systemd/ryzen-klock-charger.service systemd/ryzen-klock-watch.service
     run sudo install -Dm644 udev/99-ryzen-klock.rules /etc/udev/rules.d/99-ryzen-klock.rules
     install_config /etc/ryzen-klock.conf
     remove_old_service
     run sudo install -Dm644 fish/ryzen-klock.fish /etc/fish/conf.d/ryzen-klock.fish
     run sudo systemctl daemon-reload
     run sudo udevadm control --reload
-    run sudo systemctl enable ryzen-klock-apply.service
+    run sudo systemctl enable ryzen-klock-apply.service ryzen-klock-apply.path
+    run sudo systemctl restart ryzen-klock-apply.path
     run sudo systemctl restart ryzen-klock-apply.service
     check_conflicts
 }

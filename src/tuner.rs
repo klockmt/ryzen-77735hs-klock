@@ -1,5 +1,6 @@
 //! Thin wrapper over the `ryzenadj` CLI: the only code that talks to the SMU.
 
+use std::fs::File;
 use std::path::PathBuf;
 use std::process::Command;
 
@@ -15,14 +16,28 @@ pub trait Tuner {
 pub struct Ryzenadj {
     pub binary: PathBuf,
     pub dry_run: bool,
+    /// Held while ryzenadj runs: the SMU refuses a second caller.
+    pub lock: PathBuf,
 }
 
 impl Ryzenadj {
+    /// A profile switch and a charger event can apply at the same moment. Released on drop.
+    fn wait_for_turn(&self) -> Result<File, String> {
+        let describe = |e: std::io::Error| format!("cannot lock {}: {e}", self.lock.display());
+        if let Some(dir) = self.lock.parent() {
+            std::fs::create_dir_all(dir).map_err(describe)?;
+        }
+        let file = File::create(&self.lock).map_err(describe)?;
+        file.lock().map_err(describe)?;
+        Ok(file)
+    }
+
     fn run(&self, args: &[String]) -> Result<(), String> {
         if self.dry_run {
             println!("DRY_RUN: {} {}", self.binary.display(), args.join(" "));
             return Ok(());
         }
+        let _turn = self.wait_for_turn()?;
         let out = Command::new(&self.binary)
             .args(args)
             .output()
@@ -66,6 +81,14 @@ pub fn limit_args(p: &PowerProfile) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    fn scratch(name: &str) -> PathBuf {
+        let dir =
+            std::env::temp_dir().join(format!("ryzen-klock-tuner-{name}-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
 
     #[test]
     fn limit_args_cover_power_time_and_temperature() {
@@ -97,6 +120,7 @@ mod tests {
         let mut r = Ryzenadj {
             binary: PathBuf::from("false"),
             dry_run: false,
+            lock: scratch("unit").join("lock"),
         };
         let err = r.set_gfx_clock(400).unwrap_err();
         assert!(err.contains("--gfx-clk=400 failed"), "{err}");
@@ -107,7 +131,36 @@ mod tests {
         let mut r = Ryzenadj {
             binary: PathBuf::from("/nonexistent/ryzenadj"),
             dry_run: true,
+            lock: scratch("unit").join("lock"),
         };
         assert!(r.set_gfx_clock(400).is_ok());
+    }
+
+    #[test]
+    fn two_callers_never_run_ryzenadj_at_the_same_time() {
+        let dir = scratch("overlap");
+        let binary = dir.join("ryzenadj");
+        // Like the SMU, it fails when another caller is still in.
+        let busy = dir.join("busy");
+        let script = format!(
+            "#!/bin/sh\nmkdir {0} || exit 1\nsleep 0.2\nrmdir {0}\n",
+            busy.display()
+        );
+        std::fs::write(&binary, script).unwrap();
+        std::fs::set_permissions(&binary, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let callers: Vec<_> = (0..3)
+            .map(|_| {
+                let mut r = Ryzenadj {
+                    binary: binary.clone(),
+                    dry_run: false,
+                    lock: dir.join("run/lock"),
+                };
+                std::thread::spawn(move || r.set_gfx_clock(400))
+            })
+            .collect();
+        for caller in callers {
+            assert_eq!(caller.join().unwrap(), Ok(()));
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

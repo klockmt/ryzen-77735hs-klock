@@ -83,6 +83,7 @@ fn dispatch(cfg: &Config, words: &[&str]) -> Result<(), String> {
         tuner: &mut Ryzenadj {
             binary: PathBuf::from(RYZENADJ),
             dry_run,
+            lock: Path::new(RUN_DIR).join("ryzenadj.lock"),
         },
         sleeper: &mut RealSleeper { dry_run },
     };

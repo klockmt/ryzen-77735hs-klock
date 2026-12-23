@@ -14,7 +14,9 @@ All notable changes to this project are listed here. The format follows
   Stock tuned profiles and the tuned-next ones are recognized; any other means balanced.
 - Bench mode: 54 W without a time limit and a forced iGPU clock up to 2400 MHz that backs off from
   95 °C. `ryzen-klock bench off` suspends for about 10 s, which releases the forced clock without a
-  reboot, and follows tuned again. Bench refuses to start on battery. The fish function is `bench`.
+  reboot, and follows tuned again. Bench refuses to start on battery, and
+  names the tuned profile to switch to first when the active one is not a gaming one. The fish
+  function is `bench`.
 - `ryzen-klock status` shows the tuned profile, the mode, the charger state and whether bench is on.
 - The limits are reapplied at boot, after resume and on plug/unplug; on battery the battery limits apply.
 - `/etc/ryzen-klock.conf` with strict validation, `scripts/install` with `DRY_RUN=1`,

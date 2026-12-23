@@ -32,8 +32,8 @@ profiles come from the optional tuned-next.
 ### Bench and the forced iGPU clock
 
 `ryzen-klock bench` (or `bench` in fish) is for tests only: 54 W with no time limit, memory pinned, iGPU
-forced up to 2400 MHz and a 100 °C CPU limit. It keeps the active tuned profile, so switch to
-`throughput-performance` or `Gaming-mode` first for the highest scores. It needs the charger and holds
+forced up to 2400 MHz and a 100 °C CPU limit. It keeps the active tuned profile and, when that
+is not a gaming one, prints which to switch to first for the highest score. It needs the charger and holds
 until `ryzen-klock bench off`: a profile switch meanwhile pauses the forced clock for a few seconds, and
 its power limits wait for `bench off`. Unplugging stops the clock watcher and uses the battery limits;
 bench comes back with the charger.

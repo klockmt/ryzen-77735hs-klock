@@ -24,6 +24,7 @@ const RYZENADJ: &str = "/usr/bin/ryzenadj";
 const CHARGER_ONLINE: &str = "/sys/class/power_supply/ADP0/online";
 const DRM_ROOT: &str = "/sys/class/drm";
 const TUNED_PROFILE: &str = "/etc/tuned/active_profile";
+const TUNED_PROFILE_DIRS: [&str; 2] = ["/usr/lib/tuned/profiles", "/etc/tuned/profiles"];
 const MEM_SLEEP: &str = "/sys/power/mem_sleep";
 const RUN_DIR: &str = "/run/ryzen-klock";
 
@@ -70,6 +71,7 @@ fn dispatch(cfg: &Config, words: &[&str]) -> Result<(), String> {
         },
         tuned: &TunedFile {
             path: PathBuf::from(TUNED_PROFILE),
+            profile_dirs: TUNED_PROFILE_DIRS.map(PathBuf::from).to_vec(),
         },
         services: &mut Systemctl { dry_run },
         platform: &mut Linux {

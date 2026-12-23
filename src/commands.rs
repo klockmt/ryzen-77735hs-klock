@@ -104,8 +104,26 @@ pub fn bench_on(cfg: &Config, m: &mut Machine) -> Result<(), String> {
     if m.charger.on_ac()? != Some(true) {
         return Err("bench needs the charger; plug it in first".into());
     }
+    if let Some(hint) = bench_hint(m.tuned) {
+        println!("{hint}");
+    }
     m.store.set_bench(true)?;
     apply(cfg, m)
+}
+
+/// Bench keeps the active tuned profile, which still sets the governor, boost and platform profile.
+fn bench_hint(tuned: &dyn TunedState) -> Option<String> {
+    if tuned.active().mode() == Some(Mode::Gaming) {
+        return None;
+    }
+    let profile = if tuned.has_profile("Gaming-mode") {
+        "Gaming-mode"
+    } else {
+        "throughput-performance"
+    };
+    Some(format!(
+        "For the highest score, run `tuned-adm profile {profile}` before bench."
+    ))
 }
 
 /// Leaves bench mode and follows tuned again. A failed suspend still drops the bench limits.

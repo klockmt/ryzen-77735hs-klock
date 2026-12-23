@@ -36,11 +36,14 @@ impl TunedProfile {
 
 pub trait TunedState {
     fn active(&self) -> TunedProfile;
+    fn has_profile(&self, name: &str) -> bool;
 }
 
 /// `/etc/tuned/active_profile`, which tuned rewrites on every switch, whoever asked for it.
 pub struct TunedFile {
     pub path: PathBuf,
+    /// Where tuned looks for profiles, one directory each.
+    pub profile_dirs: Vec<PathBuf>,
 }
 
 impl TunedState for TunedFile {
@@ -51,6 +54,12 @@ impl TunedState for TunedFile {
                 .map(|text| text.trim().to_string())
                 .map_err(|e| format!("cannot read {}: {e}", self.path.display())),
         }
+    }
+
+    fn has_profile(&self, name: &str) -> bool {
+        self.profile_dirs
+            .iter()
+            .any(|dir| dir.join(name).join("tuned.conf").exists())
     }
 }
 
@@ -192,6 +201,7 @@ mod tests {
         let fs = FakeSysfs::new("tuned");
         let tuned = TunedFile {
             path: fs.root.join("active_profile"),
+            profile_dirs: vec![fs.root.join("usr"), fs.root.join("etc")],
         };
         assert_eq!(tuned.active().mode(), None);
         assert!(tuned.active().label().contains("cannot read"));
@@ -200,6 +210,9 @@ mod tests {
         assert_eq!(active.label(), "Gaming-mode");
         assert_eq!(active.mode(), Some(Mode::Gaming));
         assert!(active.written.is_some());
+        fs.write("etc/Gaming-mode/tuned.conf", "[main]\n");
+        assert!(tuned.has_profile("Gaming-mode"));
+        assert!(!tuned.has_profile("Kernel-comp"));
     }
 
     #[test]

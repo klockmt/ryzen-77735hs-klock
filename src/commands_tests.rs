@@ -136,6 +136,11 @@ impl TunedState for Changing<TunedProfile> {
     fn active(&self) -> TunedProfile {
         self.read()
     }
+
+    /// Stock tuned only.
+    fn has_profile(&self, _name: &str) -> bool {
+        false
+    }
 }
 
 /// A profile as tuned saved it at second `written_s`.
@@ -338,6 +343,36 @@ fn bench_starts_the_watcher_after_its_limits() {
         ]
     );
     assert!(rig.store.bench);
+}
+
+/// tuned with the tuned-next profiles installed.
+struct TunedNext(&'static str);
+
+impl TunedState for TunedNext {
+    fn active(&self) -> TunedProfile {
+        saved(self.0, 0)
+    }
+
+    fn has_profile(&self, name: &str) -> bool {
+        name == "Gaming-mode"
+    }
+}
+
+#[test]
+fn bench_names_the_gaming_profile_to_switch_to() {
+    let stock = |name| bench_hint(&Changing::steady(saved(name, 0)));
+    assert!(
+        stock("balanced")
+            .unwrap()
+            .contains("tuned-adm profile throughput-performance")
+    );
+    assert!(
+        bench_hint(&TunedNext("Kernel-comp"))
+            .unwrap()
+            .contains("tuned-adm profile Gaming-mode")
+    );
+    assert_eq!(stock("throughput-performance"), None);
+    assert_eq!(bench_hint(&TunedNext("Gaming-mode")), None);
 }
 
 #[test]

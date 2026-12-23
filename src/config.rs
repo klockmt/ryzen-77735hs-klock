@@ -30,7 +30,7 @@ pub struct Config {
     pub saver: PowerProfile,
     pub balanced: PowerProfile,
     pub battery: PowerProfile,
-    pub performance: PowerProfile,
+    pub gaming: PowerProfile,
     pub compile: PowerProfile,
     pub bench: PowerProfile,
     pub igpu: IgpuLimits,
@@ -43,14 +43,7 @@ pub const HARD_MAX_POWER_MW: u32 = 60_000;
 /// The firmware's own tctl limit on the 7735HS.
 pub const HARD_MAX_TEMP_C: u32 = 100;
 
-const PROFILE_SECTIONS: [&str; 6] = [
-    "saver",
-    "balanced",
-    "battery",
-    "performance",
-    "compile",
-    "bench",
-];
+const PROFILE_SECTIONS: [&str; 6] = ["saver", "balanced", "battery", "gaming", "compile", "bench"];
 const PROFILE_KEYS: [&str; 7] = [
     "stapm",
     "fast",
@@ -79,7 +72,7 @@ pub fn parse(text: &str) -> Result<Config, String> {
         saver: profile(&entries, "saver")?,
         balanced: profile(&entries, "balanced")?,
         battery: profile(&entries, "battery")?,
-        performance: profile(&entries, "performance")?,
+        gaming: profile(&entries, "gaming")?,
         compile: profile(&entries, "compile")?,
         bench: profile(&entries, "bench")?,
         igpu: igpu(&entries)?,
@@ -180,7 +173,7 @@ fn validate(cfg: &Config) -> Result<(), String> {
         ("saver", &cfg.saver),
         ("balanced", &cfg.balanced),
         ("battery", &cfg.battery),
-        ("performance", &cfg.performance),
+        ("gaming", &cfg.gaming),
         ("compile", &cfg.compile),
         ("bench", &cfg.bench),
     ] {
@@ -264,7 +257,7 @@ mod tests {
         let cfg = parse(SHIPPED).expect("shipped config is valid");
         assert_eq!((cfg.saver.slow_mw, cfg.saver.skin_c), (17_000, 44));
         assert_eq!(cfg.balanced.fast_mw, 33_000);
-        assert_eq!(cfg.performance.slow_time_s, 1);
+        assert_eq!(cfg.gaming.slow_time_s, 1);
         assert_eq!(cfg.compile.slow_mw, 54_000);
         assert_eq!(cfg.igpu.max_mhz, 2_400);
     }

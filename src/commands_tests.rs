@@ -242,7 +242,7 @@ fn each_tuned_profile_gets_its_limits_on_the_charger() {
     for (profile, pin, expected) in [
         ("powersave", "pin false", limits(&c.saver)),
         ("balanced", "pin false", limits(&c.balanced)),
-        ("Gaming-mode", "pin true", limits(&c.performance)),
+        ("Gaming-mode", "pin true", limits(&c.gaming)),
         ("Kernel-comp", "pin true", limits(&c.compile)),
         ("my-own-profile", "pin false", limits(&c.balanced)),
     ] {
@@ -287,7 +287,7 @@ fn a_profile_change_right_after_the_limits_is_not_lost() {
     rig.tuned.reads_left = Cell::new(2);
     apply(&c, &mut rig.machine()).unwrap();
     let calls = rig.calls();
-    assert!(calls.contains(&limits(&c.performance)), "{calls:?}");
+    assert!(calls.contains(&limits(&c.gaming)), "{calls:?}");
     assert_eq!(calls.last().unwrap(), &limits(&c.balanced));
 }
 
@@ -318,7 +318,7 @@ fn the_same_profile_saved_again_during_the_apply_writes_the_limits_again() {
     rig.tuned.later = saved("Gaming-mode", 1);
     rig.tuned.reads_left = Cell::new(2);
     apply(&c, &mut rig.machine()).unwrap();
-    let written = limits(&c.performance);
+    let written = limits(&c.gaming);
     assert_eq!(rig.calls().iter().filter(|x| **x == written).count(), 2);
 }
 
@@ -416,7 +416,7 @@ fn a_charger_event_without_a_plug_change_only_rewrites_the_limits() {
     let mut rig = Rig::new(Some(true), "Gaming-mode");
     rig.store.on_ac = Some(true);
     charger_event(&c, &mut rig.machine()).unwrap();
-    assert_eq!(rig.calls(), [limits(&c.performance)]);
+    assert_eq!(rig.calls(), [limits(&c.gaming)]);
 }
 
 /// Same profile before and after, so the platform profile does not change and nothing else would

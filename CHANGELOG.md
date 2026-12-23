@@ -25,13 +25,14 @@ All notable changes to this project are listed here. The format follows
 ### Changed
 
 - The highest forced iGPU clock allowed is 2400 MHz (was 2600): 2500 MHz reached 119 °C.
-- The installer replaces a config with the old `[ac]` section or `boost` key and saves it under a name
-  that never overwrites an earlier backup (`.old`, `.old.1`, ...).
+- The installer replaces a config with an old section (`[ac]`, `[performance]`) or the `boost` key and
+  saves it under a name that never overwrites an earlier backup (`.old`, `.old.1`, ...).
 
 ### Removed
 
 - `ryzen-klock game on|off` and the adaptive iGPU clock, which scored below the driver's own clocking.
 - The commands `low`, `balanced` and `performance`, and their fish functions: switch the tuned profile.
+- The `[performance]` config section: it is `[gaming]`, so the sections match the modes.
 - The `boost` config key: the tuned profile owns CPU boost.
 
 ### Fixed

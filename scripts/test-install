@@ -38,6 +38,8 @@ cp ryzen-klock.conf "$tmp/current"
 check_grep "keeps an up-to-date config" 'mv|install' "$(call install_config "$tmp/current")" absent
 printf '[balanced]\nboost = 1\n' >"$tmp/boost"
 check_grep "replaces a config with the boost key" "mv $tmp/boost $tmp/boost\.old$" "$(call install_config "$tmp/boost")"
+printf '[balanced]\nstapm = 33000\n[performance]\nstapm = 54000\n' >"$tmp/performance"
+check_grep "replaces a config with the performance section" "mv $tmp/performance $tmp/performance\.old$" "$(call install_config "$tmp/performance")"
 printf '[ac]\nstapm = 33000\n' >"$tmp/conf"
 touch "$tmp/conf.old" "$tmp/conf.old.1"
 check_grep "an old config never overwrites a backup" "mv $tmp/conf $tmp/conf\.old\.2$" "$(call install_config "$tmp/conf")"

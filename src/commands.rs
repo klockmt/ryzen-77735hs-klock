@@ -155,7 +155,7 @@ fn write_limits(cfg: &Config, m: &mut Machine, target: &Target) -> Result<(), St
     match target.mode() {
         Mode::Saver => m.tuner.set_limits(&cfg.saver),
         Mode::Balanced => m.tuner.set_limits(&cfg.balanced),
-        Mode::Gaming => m.tuner.set_limits(&cfg.performance),
+        Mode::Gaming => m.tuner.set_limits(&cfg.gaming),
         Mode::Compile => m.tuner.set_limits(&cfg.compile),
         Mode::Bench => m.tuner.set_limits(&cfg.bench),
     }

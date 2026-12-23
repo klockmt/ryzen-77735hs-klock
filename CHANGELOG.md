@@ -26,6 +26,7 @@ All notable changes to this project are listed here. The format follows
 
 ### Changed
 
+- The battery limit is 12 W sustained (was 7 W): short tasks under background load took 27 % longer at 7 W.
 - The highest forced iGPU clock allowed is 2400 MHz (was 2600): 2500 MHz reached 119 °C.
 - The installer replaces a config with an old section (`[ac]`, `[performance]`) or the `boost` key and
   saves it under a name that never overwrites an earlier backup (`.old`, `.old.1`, ...).

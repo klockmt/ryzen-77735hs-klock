@@ -256,6 +256,7 @@ mod tests {
     fn shipped_config_parses() {
         let cfg = parse(SHIPPED).expect("shipped config is valid");
         assert_eq!((cfg.saver.slow_mw, cfg.saver.skin_c), (17_000, 44));
+        assert_eq!((cfg.battery.fast_mw, cfg.battery.slow_mw), (15_000, 12_000));
         assert_eq!(cfg.balanced.fast_mw, 33_000);
         assert_eq!(cfg.gaming.slow_time_s, 1);
         assert_eq!(cfg.compile.slow_mw, 54_000);

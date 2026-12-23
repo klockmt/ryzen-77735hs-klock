@@ -136,3 +136,23 @@ Read in the source of tuned 2.29.0 and systemd (`src/core/path.c`), not measured
 - `gpu_metrics` `average_gfxclk` is not a reliable idle reading (it showed 2200 MHz while
   `pp_dpm_sclk` showed 400 MHz); use `pp_dpm_sclk` or hwmon `freq1_input`.
 - An `spd5118` hwmon sensor is present: the RAM is DDR5 SO-DIMM, not soldered.
+
+## Battery: lowest sustained limit (2026-12-22)
+
+15 W peak, tctl 70 °C, tuned `Balanced`, four background workers at about 40 % of a core each. A short
+task (a Python start with a few imports) ran every 0.6 s for 30 s; two runs of each limit in random
+order, 96 tasks per limit. p95 is the mean of the two runs.
+
+| Sustained limit | Median | p95 | Worst |
+|-----------------|--------|-----|-------|
+| 7 W | 76 ms | 91 ms | 111 ms |
+| 9 W | 68 ms | 80 ms | 97 ms |
+| 12 W | 60 ms | 67 ms | 78 ms |
+| 15 W | 59 ms | 66 ms | 74 ms |
+| 17 W | 58 ms | 64 ms | 73 ms |
+
+- 12 W is the knee, so it is the battery limit.
+- The battery's own reading moved between 16 and 24 W with no relation to the limit: what 12 W costs in
+  battery life is not known. It can only cost under sustained load.
+- Blind test by the owner in `Ultra-Saver`, 4 minutes each of normal use: no stutter at 7, 9 or 12 W, so
+  light use does not show the difference.

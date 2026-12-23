@@ -4,8 +4,9 @@ What works, since when, and the evidence. Update it in the same change that veri
 
 | Feature | Since | Evidence |
 |---------|-------|----------|
-| `scripts/check-repo` (rustfmt, clippy, 49 unit tests, installer dry run, unit verify) | 2026-12-22 | All pass on Arch Linux. |
+| `scripts/check-repo` (rustfmt, clippy, 50 unit tests, installer dry run, unit verify) | 2026-12-22 | All pass on Arch Linux. |
 | Following the tuned profile (path unit, saver, balanced, gaming) | not verified on hardware | Unit tests and `DRY_RUN=1` only. |
+| `ryzen-klock status` | 2026-12-22 | Run on the 7735HS as a normal user: shows the active profile, mode and charger. |
 | Compile limits and memory pin | not verified, not measured | Unit tests and `DRY_RUN=1` only. |
 | `bench` until `bench off`, refused on battery, stopped by unplugging | not verified on hardware | Unit tests and `DRY_RUN=1` only. |
 | Saver after plugging in with no profile switch | not verified on hardware | Relies on the firmware rewriting its 19 / 17 W limits on plug-in; otherwise the battery limits stay. |

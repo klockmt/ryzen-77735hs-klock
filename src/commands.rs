@@ -117,6 +117,22 @@ pub fn bench_off(cfg: &Config, m: &mut Machine) -> Result<(), String> {
     released
 }
 
+/// The lines of `ryzen-klock status`. The mode is the one tuned asks for, also while bench is on.
+pub fn status(m: &Machine) -> Result<String, String> {
+    let tuned = m.tuned.active();
+    let charger = match m.charger.on_ac()? {
+        Some(true) => "plugged in",
+        Some(false) => "unplugged, battery limits",
+        None => "not found, no limits are applied",
+    };
+    Ok(format!(
+        "tuned profile: {}\nmode: {}\ncharger: {charger}\nbench: {}",
+        tuned.label(),
+        tuned.mode().unwrap_or(Mode::Balanced).name(),
+        if m.store.bench() { "on" } else { "off" },
+    ))
+}
+
 fn enter(cfg: &Config, m: &mut Machine, target: &Target) -> Result<(), String> {
     m.platform
         .pin_memory(target.on_ac && target.mode().pins_memory())?;

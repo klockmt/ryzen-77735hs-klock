@@ -26,6 +26,7 @@ profiles come from the optional tuned-next.
 - On battery every mode uses the `[battery]` limits (15 W, 7 W sustained) and leaves the memory alone.
 - tuned owns the CPU governor, energy preference, boost and the platform profile. ryzen-klock owns only
   the watts, the temperature limits, `slow_time` and the memory pin.
+- `ryzen-klock status` shows the tuned profile, the mode, the charger state and whether bench is on.
 - `DRY_RUN=1` prints what would change instead of changing it.
 
 ### Bench and the forced iGPU clock

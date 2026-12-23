@@ -456,6 +456,20 @@ fn without_a_charger_sensor_nothing_is_applied() {
 }
 
 #[test]
+fn status_shows_the_profile_mode_charger_and_bench() {
+    let mut rig = Rig::benching("Gaming-mode");
+    assert_eq!(
+        status(&rig.machine()).unwrap(),
+        "tuned profile: Gaming-mode\nmode: gaming\ncharger: plugged in\nbench: on"
+    );
+    let mut rig = Rig::new(Some(false), "my-own-profile");
+    assert_eq!(
+        status(&rig.machine()).unwrap(),
+        "tuned profile: my-own-profile\nmode: balanced\ncharger: unplugged, battery limits\nbench: off"
+    );
+}
+
+#[test]
 fn park_only_acts_on_a_forced_clock() {
     let c = cfg();
     for (forced, expected) in [

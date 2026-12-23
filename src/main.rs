@@ -30,6 +30,7 @@ const RUN_DIR: &str = "/run/ryzen-klock";
 const USAGE: &str = "usage: ryzen-klock [--config PATH] <command>
   bench          everything at maximum, for tests only; needs the charger
   bench off      suspend for a few seconds to release the iGPU clock, then follow tuned again
+  status         show the tuned profile, the mode, the charger and bench
 Run by the system:
   apply          apply the limits for the active tuned profile (profile switch, boot, resume)
   charger-event  apply the limits on plug/unplug, or just rewrite them
@@ -88,6 +89,10 @@ fn dispatch(cfg: &Config, words: &[&str]) -> Result<(), String> {
         ["charger-event"] => commands::charger_event(cfg, &mut machine),
         ["watch"] => commands::watch(&cfg.igpu, &mut machine, &mut gpu, None),
         ["park"] => commands::park(&cfg.igpu, &*machine.store, machine.tuner),
+        ["status"] => {
+            println!("{}", commands::status(&machine)?);
+            Ok(())
+        }
         ["bench"] => commands::bench_on(cfg, &mut machine),
         ["bench", "off"] => commands::bench_off(cfg, &mut machine),
         other => Err(format!("unknown command {other:?}\n{USAGE}")),

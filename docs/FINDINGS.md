@@ -121,6 +121,20 @@ Read in the source of tuned 2.29.0 and systemd (`src/core/path.c`), not measured
   about 6 s and fell to ~34 W within 45 s, and 40 W scored 0.5 % over 33 W once hot.
 - The memory pin during a CPU-only compile. Without iGPU load the driver may leave memory at 1000 MHz.
 
+## Memory speed (2026-12-23)
+
+- Two 8 GB DDR5 modules, one per channel: one soldered (`Row Of Chips`) and one SO-DIMM. Both report
+  5600 MT/s and run at 4800 (`udevadm info -e`, `MEMORY_DEVICE_*`).
+- 2400 MHz is that 4800 MT/s (two transfers per clock), and AMD's maximum for DDR5 on the 7735HS.
+- Linux cannot go higher: the firmware sets the speed while booting, and the driver only offers the two
+  states it left (`pp_dpm_mclk`: 1000 and 2400 MHz). `pp_od_clk_voltage` covers the iGPU clock only, and
+  ryzenadj has no memory clock option.
+- Not tried: a higher speed from a hidden firmware menu (Smokeless UMAF). No report of it working on this
+  CPU was found, and a memory speed that fails can keep the laptop from starting. One module is soldered,
+  so swapping modules is no way out. An IdeaPad 3 was left dead by another clock changed in UMAF and
+  needed its firmware chip rewritten with a programmer
+  ([report](https://github.com/DavidS95/Smokeless_UMAF/discussions/65)).
+
 ## Fan
 
 - The speed is readable: EC RAM byte 0x06 (`FANS` in the DSDT), in units of 100 rpm.
@@ -135,7 +149,6 @@ Read in the source of tuned 2.29.0 and systemd (`src/core/path.c`), not measured
 
 - `gpu_metrics` `average_gfxclk` is not a reliable idle reading (it showed 2200 MHz while
   `pp_dpm_sclk` showed 400 MHz); use `pp_dpm_sclk` or hwmon `freq1_input`.
-- An `spd5118` hwmon sensor is present: the RAM is DDR5 SO-DIMM, not soldered.
 
 ## Battery: lowest sustained limit (2026-12-22)
 

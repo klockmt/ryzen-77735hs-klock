@@ -4,12 +4,22 @@
 #        sudo scripts/install       (one password; builds as the calling user)
 #        DRY_RUN=1 scripts/install  (prints what it would do; builds nothing, touches nothing)
 # An existing /etc/ryzen-klock.conf is kept; the shipped one goes next to it as .new when they differ.
+# Every limit was measured on a Ryzen 7 7735HS, so other CPUs are refused; RYZEN_KLOCK_ANY_CPU=1 installs anyway.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 DRY_RUN=${DRY_RUN:-0}
 run() { if [[ $DRY_RUN == 1 ]]; then printf '+ %s\n' "$*"; else "$@"; fi; }
 warn() { printf 'WARN: %s\n' "$*" >&2; }
+
+check_cpu() {   # check_cpu CPUINFO
+    local model
+    model=$(sed -n 's/^model name[[:space:]]*: //p' "$1" | head -n1)
+    [[ $model == *"Ryzen 7 7735HS"* || ${RYZEN_KLOCK_ANY_CPU:-0} == 1 ]] && return
+    printf 'ERROR: this CPU is "%s"; ryzen-klock is only tested on the Ryzen 7 7735HS.\n' "$model" >&2
+    printf 'Wrong limits can freeze the machine. To install anyway, set RYZEN_KLOCK_ANY_CPU=1.\n' >&2
+    return 1
+}
 
 # Older setups (e.g. hand-made udev rules or a ryzen-apply.service) would apply limits twice.
 check_conflicts() {
@@ -57,6 +67,7 @@ build() {
 }
 
 main() {
+    check_cpu /proc/cpuinfo
     command -v ryzenadj >/dev/null || warn "ryzenadj is not installed (AUR: ryzenadj-git); nothing will be applied"
     build
     run sudo install -Dm755 target/release/ryzen-klock /usr/local/bin/ryzen-klock

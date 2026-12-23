@@ -14,7 +14,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 call() { DRY_RUN=1 bash -c 'source scripts/install; "$@"' _ "$@" 2>&1; }   # call FUNCTION ARGS...
 
-out=$(DRY_RUN=1 bash scripts/install 2>&1)
+out=$(DRY_RUN=1 RYZEN_KLOCK_ANY_CPU=1 bash scripts/install 2>&1)
 check_grep "builds the release binary" '^\+ cargo build --release --locked$' "$out"
 check_grep "installs the binary" 'install -Dm755 target/release/ryzen-klock /usr/local/bin/ryzen-klock' "$out"
 check_grep "installs the three units" 'ryzen-klock-apply\.service systemd/ryzen-klock-charger\.service systemd/ryzen-klock-watch\.service' "$out"
@@ -25,6 +25,13 @@ check_grep "never enables the watch service at boot" 'enable.*ryzen-klock-watch'
 check_grep "every system change goes through the dry-run printer" '^[^+W].*(install|systemctl|udevadm)' "$out" absent
 
 check_grep "under sudo, builds as the calling user" 'sudo -u "\$SUDO_USER" -H cargo build' "$(cat scripts/install)"
+
+echo 'model name	: AMD Ryzen 7 7735HS with Radeon Graphics' >"$tmp/7735hs"
+echo 'model name	: AMD Ryzen 7 7840HS w/ Radeon 780M Graphics' >"$tmp/7840hs"
+check_grep "accepts the 7735HS" '^accepted$' "$(call check_cpu "$tmp/7735hs" && echo accepted)"
+check_grep "refuses another CPU and names it" '^ERROR: .*7840HS' "$(call check_cpu "$tmp/7840hs")"
+check_grep "stops on another CPU" '^accepted$' "$(call check_cpu "$tmp/7840hs" && echo accepted)" absent
+check_grep "the override accepts another CPU" '^accepted$' "$(RYZEN_KLOCK_ANY_CPU=1 call check_cpu "$tmp/7840hs" && echo accepted)"
 
 printf '[ac]\nstapm = 33000\n' >"$tmp/conf"
 touch "$tmp/conf.old" "$tmp/conf.old.1"

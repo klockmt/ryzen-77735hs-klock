@@ -15,6 +15,7 @@ All notable changes to this project are listed here. The format follows
 - The mode is reapplied at boot, after resume and on plug/unplug; on battery the battery limits apply.
 - `/etc/ryzen-klock.conf` with strict validation, `scripts/install` with `DRY_RUN=1`,
   `scripts/check-repo`.
+- The installer refuses CPUs other than the Ryzen 7 7735HS; `RYZEN_KLOCK_ANY_CPU=1` overrides it.
 - Measurements on the 7735HS in `docs/FINDINGS.md`.
 
 ### Changed

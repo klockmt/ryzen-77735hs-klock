@@ -17,7 +17,7 @@ profiles come from the optional tuned-next.
 
 | tuned profile | Mode | Power on the charger | Also |
 |---|---|---|---|
-| `Ultra-Saver`, `powersave` | saver | the firmware's low-power limits (19 W, 17 W sustained) | |
+| `Ultra-Saver`, `powersave` | saver | 19 W, 17 W sustained | |
 | `Balanced`, `balanced`, `balanced-battery` | balanced | 33 W | |
 | `Gaming-mode`, `throughput-performance` | gaming | 54 W for about 1 s, then 35 W | memory pinned at its maximum, 90 °C limit |
 | `Kernel-comp` | compile | 54 W until the 90 °C limit lowers it (not measured yet) | memory pinned |

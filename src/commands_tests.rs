@@ -24,11 +24,6 @@ impl Tuner for FakeTuner {
         Ok(())
     }
 
-    fn reset_slow_time(&mut self) -> Result<(), String> {
-        self.0.borrow_mut().push("reset slow time".into());
-        Ok(())
-    }
-
     fn set_gfx_clock(&mut self, mhz: u32) -> Result<(), String> {
         self.0.borrow_mut().push(format!("gfx {mhz}"));
         Ok(())
@@ -245,7 +240,7 @@ fn temps(list: &[u32]) -> FakeGpu {
 fn each_tuned_profile_gets_its_limits_on_the_charger() {
     let c = cfg();
     for (profile, pin, expected) in [
-        ("powersave", "pin false", "reset slow time".to_string()),
+        ("powersave", "pin false", limits(&c.saver)),
         ("balanced", "pin false", limits(&c.balanced)),
         ("Gaming-mode", "pin true", limits(&c.performance)),
         ("Kernel-comp", "pin true", limits(&c.compile)),
@@ -296,24 +291,23 @@ fn a_profile_change_right_after_the_limits_is_not_lost() {
     assert_eq!(calls.last().unwrap(), &limits(&c.balanced));
 }
 
-/// The firmware wrote the saver limits already; nothing would replace late gaming limits.
 #[test]
-fn a_change_to_saver_during_the_wait_never_writes_the_old_limits() {
+fn unplugging_during_the_wait_never_writes_the_charger_limits() {
+    let c = cfg();
     let mut rig = Rig::new(Some(true), "Gaming-mode");
-    rig.tuned.later = saved("powersave", 1);
-    rig.tuned.reads_left = Cell::new(1);
-    apply(&cfg(), &mut rig.machine()).unwrap();
-    assert_eq!(
-        rig.calls(),
-        [
-            "stop watch",
-            "settle",
-            "stop watch",
-            "settle",
-            "pin false",
-            "reset slow time"
-        ]
-    );
+    rig.charger.later = Some(false);
+    rig.charger.reads_left = Cell::new(1);
+    apply(&c, &mut rig.machine()).unwrap();
+    let battery = limits(&c.battery);
+    let expected = [
+        "stop watch",
+        "settle",
+        "stop watch",
+        "settle",
+        "pin false",
+        &battery,
+    ];
+    assert_eq!(rig.calls(), expected);
 }
 
 /// Gaming, saver and gaming again: same name, but the firmware rewrote the limits in between.
@@ -366,7 +360,7 @@ fn a_profile_change_during_bench_waits_for_bench_off() {
     assert!(!calls.contains(&"suspend".to_string()), "{calls:?}");
 
     bench_off(&c, &mut rig.machine()).unwrap();
-    assert_eq!(rig.calls().last().unwrap(), "reset slow time");
+    assert_eq!(rig.calls().last().unwrap(), &limits(&c.saver));
 }
 
 #[test]
@@ -423,6 +417,16 @@ fn a_charger_event_without_a_plug_change_only_rewrites_the_limits() {
     rig.store.on_ac = Some(true);
     charger_event(&c, &mut rig.machine()).unwrap();
     assert_eq!(rig.calls(), [limits(&c.performance)]);
+}
+
+/// Same profile before and after, so the platform profile does not change and nothing else would
+/// replace the battery limits.
+#[test]
+fn plugging_in_with_a_saver_profile_writes_the_saver_limits() {
+    let mut rig = Rig::new(Some(true), "powersave");
+    rig.store.on_ac = Some(false);
+    charger_event(&cfg(), &mut rig.machine()).unwrap();
+    assert_eq!(rig.calls().last().unwrap(), "limits fast=19000 slow=17000");
 }
 
 #[test]

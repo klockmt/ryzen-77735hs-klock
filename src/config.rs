@@ -27,6 +27,7 @@ pub struct IgpuLimits {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Config {
+    pub saver: PowerProfile,
     pub balanced: PowerProfile,
     pub battery: PowerProfile,
     pub performance: PowerProfile,
@@ -42,7 +43,14 @@ pub const HARD_MAX_POWER_MW: u32 = 60_000;
 /// The firmware's own tctl limit on the 7735HS.
 pub const HARD_MAX_TEMP_C: u32 = 100;
 
-const PROFILE_SECTIONS: [&str; 5] = ["balanced", "battery", "performance", "compile", "bench"];
+const PROFILE_SECTIONS: [&str; 6] = [
+    "saver",
+    "balanced",
+    "battery",
+    "performance",
+    "compile",
+    "bench",
+];
 const PROFILE_KEYS: [&str; 7] = [
     "stapm",
     "fast",
@@ -68,6 +76,7 @@ struct Entry {
 pub fn parse(text: &str) -> Result<Config, String> {
     let entries = parse_entries(text)?;
     let cfg = Config {
+        saver: profile(&entries, "saver")?,
         balanced: profile(&entries, "balanced")?,
         battery: profile(&entries, "battery")?,
         performance: profile(&entries, "performance")?,
@@ -168,6 +177,7 @@ fn igpu(entries: &[Entry]) -> Result<IgpuLimits, String> {
 
 fn validate(cfg: &Config) -> Result<(), String> {
     for (name, p) in [
+        ("saver", &cfg.saver),
         ("balanced", &cfg.balanced),
         ("battery", &cfg.battery),
         ("performance", &cfg.performance),
@@ -252,6 +262,7 @@ mod tests {
     #[test]
     fn shipped_config_parses() {
         let cfg = parse(SHIPPED).expect("shipped config is valid");
+        assert_eq!((cfg.saver.slow_mw, cfg.saver.skin_c), (17_000, 44));
         assert_eq!(cfg.balanced.fast_mw, 33_000);
         assert_eq!(cfg.performance.slow_time_s, 1);
         assert_eq!(cfg.compile.slow_mw, 54_000);

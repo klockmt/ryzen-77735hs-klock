@@ -64,8 +64,8 @@ impl Target {
 /// and after resume.
 ///
 /// systemd drops a start request while the service still runs, so a change during the apply starts
-/// nothing. Reading the target again before and after writing catches it. The read before matters
-/// for saver: its limits come from the firmware, and nothing would replace ours written after them.
+/// nothing. Reading the target again before and after writing catches it; the one before
+/// writing keeps the charger limits from landing just after an unplug.
 pub fn apply(cfg: &Config, m: &mut Machine) -> Result<(), String> {
     let mut target = Target::read(m)?;
     while let Some(wanted) = target {
@@ -153,7 +153,7 @@ fn write_limits(cfg: &Config, m: &mut Machine, target: &Target) -> Result<(), St
         return m.tuner.set_limits(&cfg.battery);
     }
     match target.mode() {
-        Mode::Saver => m.tuner.reset_slow_time(), // the firmware's own low-power limits
+        Mode::Saver => m.tuner.set_limits(&cfg.saver),
         Mode::Balanced => m.tuner.set_limits(&cfg.balanced),
         Mode::Gaming => m.tuner.set_limits(&cfg.performance),
         Mode::Compile => m.tuner.set_limits(&cfg.compile),

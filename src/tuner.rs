@@ -5,14 +5,9 @@ use std::process::Command;
 
 use crate::config::PowerProfile;
 
-/// Seconds the firmware averages the slow limit over by default (measured: about 5).
-pub const DEFAULT_SLOW_TIME_S: u32 = 5;
-
 /// What the rest of the program needs from the SMU.
 pub trait Tuner {
     fn set_limits(&mut self, profile: &PowerProfile) -> Result<(), String>;
-    /// Undoes a shorter `slow_time`, which a platform profile switch does not rewrite.
-    fn reset_slow_time(&mut self) -> Result<(), String>;
     /// Forces the iGPU clock (`--gfx-clk`). Only S3 suspend or a reboot hands it back to the driver.
     fn set_gfx_clock(&mut self, mhz: u32) -> Result<(), String>;
 }
@@ -48,10 +43,6 @@ impl Ryzenadj {
 impl Tuner for Ryzenadj {
     fn set_limits(&mut self, profile: &PowerProfile) -> Result<(), String> {
         self.run(&limit_args(profile))
-    }
-
-    fn reset_slow_time(&mut self) -> Result<(), String> {
-        self.run(&[format!("--slow-time={DEFAULT_SLOW_TIME_S}")])
     }
 
     fn set_gfx_clock(&mut self, mhz: u32) -> Result<(), String> {

@@ -8,8 +8,9 @@ All notable changes to this project are listed here. The format follows
 
 ### Added
 
-- The power limits follow the active tuned profile, whoever switches it: saver, balanced, gaming (54 W
-  for about 1 s, then 35 W, memory clock pinned) and compile (54 W, memory pinned, not measured yet).
+- The power limits follow the active tuned profile, whoever switches it: saver (19 W,
+  17 W sustained), balanced (33 W), gaming (54 W for about 1 s, then 35 W, memory clock pinned) and
+  compile (54 W, memory pinned, not measured yet).
   Stock tuned profiles and the tuned-next ones are recognized; any other means balanced.
 - Bench mode: 54 W without a time limit and a forced iGPU clock up to 2400 MHz that backs off from
   95 °C. `ryzen-klock bench off` suspends for about 10 s, which releases the forced clock without a

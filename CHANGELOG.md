@@ -20,7 +20,8 @@ All notable changes to this project are listed here. The format follows
 ### Changed
 
 - The highest forced iGPU clock allowed is 2400 MHz (was 2600): 2500 MHz reached 119 °C.
-- The installer replaces a config from the game mode version and saves it as `.old`.
+- The installer replaces a config from the game mode version and saves it under a name
+  that never overwrites an earlier backup (`.old`, `.old.1`, ...).
 
 ### Removed
 

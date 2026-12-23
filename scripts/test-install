@@ -10,6 +10,10 @@ check_grep() {   # check_grep NAME PATTERN TEXT [absent]
     if [[ $found == 1 ]]; then echo "ok    $1"; else echo "FAIL  $1"; fail=1; fi
 }
 
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+call() { DRY_RUN=1 bash -c 'source scripts/install; "$@"' _ "$@" 2>&1; }   # call FUNCTION ARGS...
+
 out=$(DRY_RUN=1 bash scripts/install 2>&1)
 check_grep "builds the release binary" '^\+ cargo build --release --locked$' "$out"
 check_grep "installs the binary" 'install -Dm755 target/release/ryzen-klock /usr/local/bin/ryzen-klock' "$out"
@@ -21,5 +25,9 @@ check_grep "never enables the watch service at boot" 'enable.*ryzen-klock-watch'
 check_grep "every system change goes through the dry-run printer" '^[^+W].*(install|systemctl|udevadm)' "$out" absent
 
 check_grep "under sudo, builds as the calling user" 'sudo -u "\$SUDO_USER" -H cargo build' "$(cat scripts/install)"
+
+printf '[ac]\nstapm = 33000\n' >"$tmp/conf"
+touch "$tmp/conf.old" "$tmp/conf.old.1"
+check_grep "an old config never overwrites a backup" "mv $tmp/conf $tmp/conf\.old\.2$" "$(call install_config "$tmp/conf")"
 
 exit "$fail"

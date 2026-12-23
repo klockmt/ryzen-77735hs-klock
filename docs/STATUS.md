@@ -13,7 +13,8 @@ What works, since when, and the evidence. Update it in the same change that veri
 | `scripts/install` over the version with a command per mode | 2026-12-22 | Its steps, run on the 7735HS by a root script: old config kept as `.old.1`, new units active. The script itself: `DRY_RUN=1` and `scripts/test-install`. |
 | Real plug and unplug, resume from a normal suspend | 2026-12-22 | Unplugged for 10 s: 15 / 7 W, back to 33 / 33 W 9 s after plugging in. Unplugged for 4 s, plugged in during the apply (the lost event of `61faac5`): the journal shows one apply, with `on_ac` true. Suspended in compile: 54 / 54 W after resume. |
 | Battery limit of 12 W sustained | 2026-12-22 | pm_table 15 / 12 W on battery in `Ultra-Saver`; measurement in `docs/FINDINGS.md`. Rows above with 15 / 7 W are from before it. |
-| Limits after a reboot | not verified yet | Unit tests only. |
+| Limits after a reboot | 2026-12-23 | Booted on battery and on the charger in `Ultra-Saver`: the journal shows one apply each, with the right `on_ac`. |
+| Two applies at the same moment | 2026-12-23 | Three rounds of two `ryzen-klock apply` at once on the 7735HS: all succeeded, pm_table 33 / 33 W. |
 
 ## Verified in the previous version
 

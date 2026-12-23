@@ -4,12 +4,30 @@
 #        sudo scripts/install       (one password; builds as the calling user)
 #        DRY_RUN=1 scripts/install  (prints what it would do; builds nothing, touches nothing)
 # An existing /etc/ryzen-klock.conf is kept; the shipped one goes next to it as .new when they differ.
+# Every limit was measured on a Ryzen 7 7735HS, so other CPUs are refused; RYZEN_KLOCK_ANY_CPU=1 installs anyway.
 set -euo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 DRY_RUN=${DRY_RUN:-0}
 run() { if [[ $DRY_RUN == 1 ]]; then printf '+ %s\n' "$*"; else "$@"; fi; }
 warn() { printf 'WARN: %s\n' "$*" >&2; }
+
+check_cpu() {   # check_cpu CPUINFO
+    local model
+    model=$(sed -n 's/^model name[[:space:]]*: //p' "$1" | head -n1)
+    [[ $model == *"Ryzen 7 7735HS"* || ${RYZEN_KLOCK_ANY_CPU:-0} == 1 ]] && return
+    printf 'ERROR: this CPU is "%s"; ryzen-klock is only tested on the Ryzen 7 7735HS.\n' "$model" >&2
+    printf 'Wrong limits can freeze the machine. To install anyway, set RYZEN_KLOCK_ANY_CPU=1.\n' >&2
+    return 1
+}
+
+# The version with a command per mode saved its mode here. Upgrading while it runs bench would leave
+# the iGPU clock forced, and only its own commands know how to release it.
+check_old_bench() {   # check_old_bench MODE_FILE
+    [[ -e $1 && $(<"$1") == bench ]] || return 0
+    printf "ERROR: bench mode is on; run 'sudo ryzen-klock balanced' first (it suspends for about 10 s)\n" >&2
+    return 1
+}
 
 # Older setups (e.g. hand-made udev rules or a ryzen-apply.service) would apply limits twice.
 check_conflicts() {
@@ -20,14 +38,21 @@ check_conflicts() {
     return 0
 }
 
-install_config() {
-    local dest=/etc/ryzen-klock.conf
+free_backup_name() {   # free_backup_name FILE: the first of FILE.old, FILE.old.1, ... that does not exist
+    local name=$1.old n=0
+    while [[ -e $name ]]; do n=$((n + 1)); name=$1.old.$n; done
+    printf '%s\n' "$name"
+}
+
+install_config() {   # install_config DEST
+    local dest=$1 backup
     if [[ ! -e $dest ]]; then run sudo install -Dm644 ryzen-klock.conf "$dest"; return; fi
-    # Configs from the game mode version have no section for the new modes, so they cannot be kept.
-    if grep -q '^\[ac\]' "$dest"; then
-        run sudo mv "$dest" "$dest.old"
+    # The binary refuses the sections and the boost key of older versions, so those configs cannot be kept.
+    if grep -qE '^[[:space:]]*(\[(ac|performance)\]|boost[[:space:]]*=)' "$dest"; then
+        backup=$(free_backup_name "$dest")
+        run sudo mv "$dest" "$backup"
         run sudo install -Dm644 ryzen-klock.conf "$dest"
-        warn "$dest is from an older version; saved as $dest.old and replaced"
+        warn "$dest is from an older version; saved as $backup and replaced"
         return
     fi
     cmp -s ryzen-klock.conf "$dest" && return
@@ -50,19 +75,23 @@ build() {
 }
 
 main() {
+    check_cpu /proc/cpuinfo
+    check_old_bench /run/ryzen-klock/mode
     command -v ryzenadj >/dev/null || warn "ryzenadj is not installed (AUR: ryzenadj-git); nothing will be applied"
     build
     run sudo install -Dm755 target/release/ryzen-klock /usr/local/bin/ryzen-klock
-    run sudo install -Dm644 -t /etc/systemd/system systemd/ryzen-klock-apply.service systemd/ryzen-klock-charger.service systemd/ryzen-klock-watch.service
+    run sudo install -Dm644 -t /etc/systemd/system systemd/ryzen-klock-apply.path systemd/ryzen-klock-apply.service systemd/ryzen-klock-charger.service systemd/ryzen-klock-watch.service
     run sudo install -Dm644 udev/99-ryzen-klock.rules /etc/udev/rules.d/99-ryzen-klock.rules
-    install_config
+    install_config /etc/ryzen-klock.conf
     remove_old_service
     run sudo install -Dm644 fish/ryzen-klock.fish /etc/fish/conf.d/ryzen-klock.fish
     run sudo systemctl daemon-reload
     run sudo udevadm control --reload
-    run sudo systemctl enable ryzen-klock-apply.service
+    run sudo systemctl enable ryzen-klock-apply.service ryzen-klock-apply.path
+    run sudo systemctl restart ryzen-klock-apply.path
     run sudo systemctl restart ryzen-klock-apply.service
     check_conflicts
 }
 
-main "$@"
+# Sourced by scripts/test-install, which calls the functions one by one.
+if [[ ${BASH_SOURCE[0]} == "$0" ]]; then main "$@"; fi

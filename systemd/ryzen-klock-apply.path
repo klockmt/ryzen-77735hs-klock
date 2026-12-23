@@ -1,0 +1,9 @@
+[Unit]
+Description=ryzen-klock: watch the active tuned profile
+
+[Path]
+# tuned rewrites this file on every switch (truncate, write, close), just before it applies the profile.
+PathChanged=/etc/tuned/active_profile
+
+[Install]
+WantedBy=paths.target

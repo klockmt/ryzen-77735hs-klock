@@ -10,16 +10,46 @@ check_grep() {   # check_grep NAME PATTERN TEXT [absent]
     if [[ $found == 1 ]]; then echo "ok    $1"; else echo "FAIL  $1"; fail=1; fi
 }
 
-out=$(DRY_RUN=1 bash scripts/install 2>&1)
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+call() { DRY_RUN=1 bash -c 'source scripts/install; "$@"' _ "$@" 2>&1; }   # call FUNCTION ARGS...
+
+out=$(DRY_RUN=1 RYZEN_KLOCK_ANY_CPU=1 bash scripts/install 2>&1)
 check_grep "builds the release binary" '^\+ cargo build --release --locked$' "$out"
 check_grep "installs the binary" 'install -Dm755 target/release/ryzen-klock /usr/local/bin/ryzen-klock' "$out"
-check_grep "installs the three units" 'ryzen-klock-apply\.service systemd/ryzen-klock-charger\.service systemd/ryzen-klock-watch\.service' "$out"
+check_grep "installs the units" 'ryzen-klock-apply\.path systemd/ryzen-klock-apply\.service systemd/ryzen-klock-charger\.service systemd/ryzen-klock-watch\.service' "$out"
 check_grep "installs the udev rule" '/etc/udev/rules\.d/99-ryzen-klock\.rules' "$out"
 check_grep "installs the fish commands" '/etc/fish/conf\.d/ryzen-klock\.fish' "$out"
-check_grep "enables the apply service" 'systemctl enable ryzen-klock-apply\.service' "$out"
+check_grep "enables the apply service and the tuned watch" 'systemctl enable ryzen-klock-apply\.service ryzen-klock-apply\.path' "$out"
+check_grep "starts the tuned watch before applying" 'restart ryzen-klock-apply\.path.*restart ryzen-klock-apply\.service' "$(tr '\n' ' ' <<<"$out")"
 check_grep "never enables the watch service at boot" 'enable.*ryzen-klock-watch' "$out" absent
 check_grep "every system change goes through the dry-run printer" '^[^+W].*(install|systemctl|udevadm)' "$out" absent
 
 check_grep "under sudo, builds as the calling user" 'sudo -u "\$SUDO_USER" -H cargo build' "$(cat scripts/install)"
+
+echo 'model name	: AMD Ryzen 7 7735HS with Radeon Graphics' >"$tmp/7735hs"
+echo 'model name	: AMD Ryzen 7 7840HS w/ Radeon 780M Graphics' >"$tmp/7840hs"
+check_grep "accepts the 7735HS" '^accepted$' "$(call check_cpu "$tmp/7735hs" && echo accepted)"
+check_grep "refuses another CPU and names it" '^ERROR: .*7840HS' "$(call check_cpu "$tmp/7840hs")"
+check_grep "stops on another CPU" '^accepted$' "$(call check_cpu "$tmp/7840hs" && echo accepted)" absent
+check_grep "the override accepts another CPU" '^accepted$' "$(RYZEN_KLOCK_ANY_CPU=1 call check_cpu "$tmp/7840hs" && echo accepted)"
+
+cp ryzen-klock.conf "$tmp/current"
+check_grep "keeps an up-to-date config" 'mv|install' "$(call install_config "$tmp/current")" absent
+printf '[balanced]\nboost = 1\n' >"$tmp/boost"
+check_grep "replaces a config with the boost key" "mv $tmp/boost $tmp/boost\.old$" "$(call install_config "$tmp/boost")"
+printf '[balanced]\nstapm = 33000\n[performance]\nstapm = 54000\n' >"$tmp/performance"
+check_grep "replaces a config with the performance section" "mv $tmp/performance $tmp/performance\.old$" "$(call install_config "$tmp/performance")"
+printf '[ac]\nstapm = 33000\n' >"$tmp/conf"
+touch "$tmp/conf.old" "$tmp/conf.old.1"
+check_grep "an old config never overwrites a backup" "mv $tmp/conf $tmp/conf\.old\.2$" "$(call install_config "$tmp/conf")"
+
+echo bench >"$tmp/mode"
+check_grep "refuses to upgrade while the older version runs bench" 'ryzen-klock balanced' "$(call check_old_bench "$tmp/mode")"
+echo balanced >"$tmp/mode"
+check_grep "upgrades from any other mode" '^accepted$' "$(call check_old_bench "$tmp/mode" && echo accepted)"
+
+check_grep "stopping the bench watcher parks the iGPU clock" '^ExecStopPost=.*ryzen-klock park$' "$(cat systemd/ryzen-klock-watch.service)"
+check_grep "the tuned watch follows the file tuned writes" '^PathChanged=/etc/tuned/active_profile$' "$(cat systemd/ryzen-klock-apply.path)"
 
 exit "$fail"

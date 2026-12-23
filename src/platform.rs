@@ -1,4 +1,4 @@
-//! Everything outside the SMU that a mode changes: tuned, CPU boost, memory clock and suspend.
+//! Everything outside the SMU that a mode changes: memory clock and suspend.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -8,8 +8,6 @@ use std::process::Command;
 const SUSPEND_SECONDS: u32 = 10;
 
 pub trait Platform {
-    fn set_tuned(&mut self, profile: &str) -> Result<(), String>;
-    fn set_boost(&mut self, on: bool) -> Result<(), String>;
     /// Holds memory and fabric at their maximum, or hands them back to the driver.
     fn pin_memory(&mut self, pinned: bool) -> Result<(), String>;
     /// S3 for a few seconds: it powers the SMU down, which releases a forced iGPU clock.
@@ -17,7 +15,6 @@ pub trait Platform {
 }
 
 pub struct Linux {
-    pub boost: PathBuf,
     pub gpu_device: PathBuf,
     pub mem_sleep: PathBuf,
     pub dry_run: bool,
@@ -55,14 +52,6 @@ impl Linux {
 }
 
 impl Platform for Linux {
-    fn set_tuned(&mut self, profile: &str) -> Result<(), String> {
-        self.run("tuned-adm", &["profile", profile])
-    }
-
-    fn set_boost(&mut self, on: bool) -> Result<(), String> {
-        self.write(&self.boost, if on { "1" } else { "0" })
-    }
-
     fn pin_memory(&mut self, pinned: bool) -> Result<(), String> {
         let level = self.gpu_device.join("power_dpm_force_performance_level");
         if !pinned {
@@ -110,7 +99,6 @@ mod tests {
 
         fn linux(&self, dry_run: bool) -> Linux {
             Linux {
-                boost: self.root.join("boost"),
                 gpu_device: self.root.clone(),
                 mem_sleep: self.root.join("mem_sleep"),
                 dry_run,
@@ -140,16 +128,6 @@ mod tests {
     }
 
     #[test]
-    fn boost_is_written_as_0_or_1() {
-        let fs = TempSysfs::new("boost");
-        let mut linux = fs.linux(false);
-        linux.set_boost(false).unwrap();
-        assert_eq!(fs.read("boost"), "0");
-        linux.set_boost(true).unwrap();
-        assert_eq!(fs.read("boost"), "1");
-    }
-
-    #[test]
     fn refuses_to_suspend_without_s3() {
         let dir = TempSysfs::new("s2idle");
         fs::write(dir.root.join("mem_sleep"), "[s2idle] deep\n").unwrap();
@@ -161,8 +139,7 @@ mod tests {
     fn dry_run_touches_nothing() {
         let fs = TempSysfs::new("dry");
         let mut linux = fs.linux(true);
-        linux.set_boost(true).unwrap();
-        linux.set_tuned("no-such-profile").unwrap();
-        assert!(!fs.root.join("boost").exists());
+        linux.pin_memory(true).unwrap();
+        assert!(!fs.root.join("pp_dpm_fclk").exists());
     }
 }

@@ -1,7 +1,10 @@
-//! Reads the GPU temperature and the charger state from sysfs.
+//! Reads the GPU temperature and the charger state from sysfs, and the active tuned profile.
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
+
+use crate::mode::Mode;
 
 pub trait GpuSensors {
     fn temp_c(&mut self) -> Result<u32, String>;
@@ -10,6 +13,54 @@ pub trait GpuSensors {
 /// Charger state: `Some(true)` plugged in, `Some(false)` on battery, `None` no charger (desktop).
 pub trait PowerSource {
     fn on_ac(&self) -> Result<Option<bool>, String>;
+}
+
+/// The profile tuned last saved, or why it cannot be read. `written` tells two switches to the same
+/// profile apart: the firmware rewrites the limits on each one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TunedProfile {
+    pub name: Result<String, String>,
+    pub written: Option<SystemTime>,
+}
+
+impl TunedProfile {
+    pub fn mode(&self) -> Option<Mode> {
+        Mode::for_tuned_profile(self.name.as_ref().ok()?)
+    }
+
+    /// The name, or the read error, for logs and `status`.
+    pub fn label(&self) -> String {
+        self.name.clone().unwrap_or_else(|e| e)
+    }
+}
+
+pub trait TunedState {
+    fn active(&self) -> TunedProfile;
+    fn has_profile(&self, name: &str) -> bool;
+}
+
+/// `/etc/tuned/active_profile`, which tuned rewrites on every switch, whoever asked for it.
+pub struct TunedFile {
+    pub path: PathBuf,
+    /// Where tuned looks for profiles, one directory each.
+    pub profile_dirs: Vec<PathBuf>,
+}
+
+impl TunedState for TunedFile {
+    fn active(&self) -> TunedProfile {
+        TunedProfile {
+            written: fs::metadata(&self.path).and_then(|m| m.modified()).ok(),
+            name: fs::read_to_string(&self.path)
+                .map(|text| text.trim().to_string())
+                .map_err(|e| format!("cannot read {}: {e}", self.path.display())),
+        }
+    }
+
+    fn has_profile(&self, name: &str) -> bool {
+        self.profile_dirs
+            .iter()
+            .any(|dir| dir.join(name).join("tuned.conf").exists())
+    }
 }
 
 /// amdgpu's hwmon `temp1_input` (edge, millidegrees).
@@ -143,6 +194,25 @@ mod tests {
         fs.write("card0/device/vendor", "0x8086");
         let err = SysfsGpu::find(&fs.root).err().unwrap();
         assert!(err.contains("has gpu_busy_percent"), "{err}");
+    }
+
+    #[test]
+    fn reads_the_profile_tuned_saved() {
+        let fs = FakeSysfs::new("tuned");
+        let tuned = TunedFile {
+            path: fs.root.join("active_profile"),
+            profile_dirs: vec![fs.root.join("usr"), fs.root.join("etc")],
+        };
+        assert_eq!(tuned.active().mode(), None);
+        assert!(tuned.active().label().contains("cannot read"));
+        fs.write("active_profile", "Gaming-mode\n");
+        let active = tuned.active();
+        assert_eq!(active.label(), "Gaming-mode");
+        assert_eq!(active.mode(), Some(Mode::Gaming));
+        assert!(active.written.is_some());
+        fs.write("etc/Gaming-mode/tuned.conf", "[main]\n");
+        assert!(tuned.has_profile("Gaming-mode"));
+        assert!(!tuned.has_profile("Kernel-comp"));
     }
 
     #[test]

@@ -1,14 +1,16 @@
 [Unit]
-Description=ryzen-klock: apply the current power mode for the charger state
-# After the sleep targets so the run that resume triggers happens once the system is awake.
-After=suspend.target hibernate.target hybrid-sleep.target suspend-then-hibernate.target
+Description=ryzen-klock: apply the power limits for the active tuned profile
+# After the sleep targets so the run that resume triggers happens once the system is awake, and
+# after tuned so the boot run does not write the limits before tuned sets the platform profile.
+After=suspend.target hibernate.target hybrid-sleep.target suspend-then-hibernate.target tuned.service
 ConditionPathExists=/usr/bin/ryzenadj
 
 [Service]
 Type=oneshot
-# The firmware rewrites the limits right after a resume; wait for it first.
+# Time for tuned to finish the switch, or for the firmware to finish the resume.
 ExecStartPre=/usr/bin/sleep 3
 ExecStart=/usr/local/bin/ryzen-klock apply
 
+# Also started by ryzen-klock-apply.path.
 [Install]
 WantedBy=multi-user.target suspend.target hibernate.target hybrid-sleep.target suspend-then-hibernate.target

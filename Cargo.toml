@@ -3,7 +3,7 @@ name = "ryzen-klock"
 version = "0.1.0"
 edition = "2024"
 license = "GPL-3.0-or-later"
-description = "Four power modes for the Ryzen 7 7735HS (Rembrandt-R) on Linux, on top of ryzenadj"
+description = "Power limits for the Ryzen 7 7735HS (Rembrandt-R) on Linux that follow the active tuned profile"
 publish = false
 
 [dependencies]
